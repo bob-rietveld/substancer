@@ -11,7 +11,7 @@
 #'
 #' The file itself with the files it includes, its bibliography and the images
 #' it shows, and what its R code prints and plots. Data files that the code reads
-#' are not sent. A table that the code prints is a result, so that is. For a file
+#' are not sent, unless you say so with `data`. A table that the code prints is a result, so that is. For a file
 #' in a repository on GitHub, also the names of the repository and the file.
 #'
 #' # Sending a file again
@@ -39,8 +39,41 @@
 #' Readers see the code as they would in the rendered file: not where `echo` is
 #' `false`.
 #'
+#' # Sliders and other controls
+#'
+#' A setting in the file's `params` that has an `input` becomes a control that
+#' readers can move, as in R Markdown: `slider`, `select`, `radio` or `checkbox`.
+#' Code reads it as `params$rate`.
+#'
+#' ```yaml
+#' params:
+#'   rate: {value: 5, input: slider, min: 1, max: 10, step: 1, label: Rate}
+#'   region: {value: North, input: select, choices: [North, South]}
+#' ```
+#'
+#' Readers need no R: with `publish = TRUE`, your computer works out what every
+#' position gives, running only the code that depends on it. An article can have
+#' 200 positions: 100 for controls that change the same results, where every
+#' combination counts. A control can't decide which chunks run (`eval`).
+#'
+#' # Letting readers run the code
+#'
+#' With `data = TRUE`, readers can change the code of the article and run it in
+#' their own browser. The files that the code reads go along, and everyone who can
+#' read the article can download them. `send()` lists them with their sizes and
+#' asks first; in a script, name them instead. Readers also see all the code, with
+#' the chunks that have `echo: false`.
+#'
+#' The files can be 25 MB together. They have to be in reach of the document's
+#' folder, with a path such as `data/sales.csv`. Without `data` the next time, the
+#' files go away and readers can't run the code any more. You can also remove a file
+#' in the document's Data tab.
+#'
 #' @param file A `.qmd`, `.Rmd` or `.md` file.
 #' @param publish Whether to publish it, so that everyone can read it.
+#' @param data Whether readers may change and run the code, in their own browser, with
+#'   the data files it reads. `TRUE` finds the files, and shows them before anything
+#'   goes. Or the names of the files, as the code writes them.
 #' @param overwrite Whether to replace changes that were made in Substance.
 #' @param open Whether to open the result in your browser.
 #' @return The address of the document, or of the article when it was published,
@@ -50,13 +83,21 @@
 #' \dontrun{
 #' send("report.qmd")
 #' send("report.qmd", publish = TRUE)
+#' send("report.qmd", publish = TRUE, data = "data/sales.csv")
 #' }
-send <- function(file, publish = FALSE, overwrite = FALSE, open = interactive()) {
+send <- function(file, publish = FALSE, data = FALSE, overwrite = FALSE, open = interactive()) {
   if (!is.character(file) || length(file) != 1 || !file.exists(file) || dir.exists(file)) {
     cli::cli_abort("Can't find {.file {file}}.", call = NULL)
   }
   if (!grepl("\\.(qmd|rmd|md)$", file, ignore.case = TRUE)) {
     cli::cli_abort("{.fn send} takes a {.file .qmd}, {.file .Rmd} or {.file .md} file.", call = NULL)
+  }
+  if (!is.character(data) && !isTRUE(data) && !isFALSE(data)) {
+    cli::cli_abort("{.arg data} is {.code TRUE}, {.code FALSE} or the names of files.", call = NULL)
+  }
+  readers_run <- !isFALSE(data)
+  if (readers_run && !publish) {
+    cli::cli_abort("{.arg data} is for readers, so it needs {.code publish = TRUE}.", call = NULL)
   }
   file <- normalizePath(file)
   source <- read_text(file)
@@ -65,27 +106,44 @@ send <- function(file, publish = FALSE, overwrite = FALSE, open = interactive())
   place <- list(documentId = linked_document(file), repository = repository_of(file))
   token <- check_target(file, place, publish, overwrite, token)
   used <- used_files(file, source, token)
+  whole <- expand_includes(source, used$texts)
+  notes <- character()
+  data_files <- character()
+  if (readers_run) {
+    notes <- check_readers(whole, used, token)
+    data_files <- reader_files(data, file, whole)
+  }
 
-  results <- list(chunks = list(), values = list(), skipped = character())
-  if (has_r(expand_includes(source, used$texts))) {
-    cli::cli_progress_step("Running the R code in {.file {basename(file)}}")
+  results <- list(chunks = list(), values = list(), skipped = character(), variants = list())
+  if (has_r(whole)) {
+    at <- ""
+    here <- environment()
+    cli::cli_progress_step("Running the R code in {.file {basename(file)}}{at}")
     out <- tempfile("substancer-")
     on.exit(unlink(out, recursive = TRUE), add = TRUE)
-    results <- run_file(file, expand_includes(source, used$texts), out)
+    results <- run_file(
+      file, whole, out,
+      controls = used$controls, all = publish,
+      progress = function(done, total) {
+        at <<- sprintf(" for each position of its controls (%d of %d)", done, total)
+        cli::cli_progress_update(.envir = here)
+      }
+    )
     cli::cli_progress_done()
   }
 
-  body <- c(
-    document_body(file, source, used, results),
-    place,
-    list(publish = publish, overwrite = overwrite)
-  )
+  sent <- document_body(file, source, used, results)
   cli::cli_progress_step("Sending it to Substance")
   # The code can take longer than a token lasts.
-  made <- post("/r/documents", body, require_token())
+  token <- require_token()
+  ids <- upload(c(sent$files, data_files), token)
+  sent$body$files <- utils::head(ids, length(sent$files))
+  sent$body$data <- unname(Map(list, names(data_files), utils::tail(ids, length(data_files))))
+  sent$body$readersRun <- readers_run
+  made <- post("/r/documents", c(sent$body, place, list(publish = publish, overwrite = overwrite)), token)
   cli::cli_progress_done()
   save_link(file, made)
-  report(made, used$missing, results$skipped, publish)
+  report(made, used$missing, c(results$skipped, notes), publish, data_files)
   url <- if (isTRUE(made$article$updated)) made$article$url else made$url
   if (open) utils::browseURL(url)
   invisible(url)
@@ -123,33 +181,47 @@ check_target <- function(file, place, publish, overwrite, token) {
   token
 }
 
+# What Substance gets of a file, and the plots and images that go before it.
 document_body <- function(file, source, used, results) {
-  files <- list()
-  place <- integer()
-  # The place of an image among the files, which hold each of them once.
-  add <- function(path) {
-    if (path %in% names(place)) return(place[[path]])
-    files[[length(files) + 1]] <<- list(type = image_type(path), data = encode(path))
-    place[[path]] <<- length(files) - 1L
-    place[[path]]
+  files <- character()
+  # A place for each file with other contents. An article keeps plots of its own:
+  # they go when it changes, and those of the document stay.
+  places <- function() {
+    known <- integer()
+    function(path) {
+      what <- tools::md5sum(path)[[1]]
+      if (!what %in% names(known)) {
+        files[[length(files) + 1]] <<- path
+        known[[what]] <<- length(files) - 1L
+      }
+      known[[what]]
+    }
   }
-  images <- lapply(names(used$images), function(name) list(name, add(used$images[[name]])))
-  chunks <- lapply(results$chunks, function(chunk) {
-    chunk$plots <- lapply(chunk$plots, add)
-    chunk
-  })
-  list(
+  own <- places()
+  images <- lapply(names(used$images), function(name) list(name, own(used$images[[name]])))
+  with_places <- function(chunks, add) {
+    lapply(chunks, function(chunk) {
+      chunk$plots <- lapply(chunk$plots, add)
+      chunk
+    })
+  }
+  in_article <- places()
+  body <- list(
     fileName = basename(file),
     source = source,
     texts = as_pairs(used$texts),
     images = images,
-    files = files,
-    chunks = chunks,
-    values = results$values
+    chunks = with_places(results$chunks, own),
+    values = results$values,
+    variants = lapply(results$variants, function(variant) {
+      variant$chunks <- with_places(variant$chunks, in_article)
+      variant
+    })
   )
+  list(body = body, files = files)
 }
 
-report <- function(made, missing, skipped, publish = FALSE) {
+report <- function(made, missing, skipped, publish = FALSE, data_files = character()) {
   cli::cli_inform(c("v" = switch(made$state,
     new = "{.strong {made$title}} is a private draft: {.url {made$url}}",
     update = "Updated {.strong {made$title}}: {.url {made$url}}",
@@ -157,6 +229,9 @@ report <- function(made, missing, skipped, publish = FALSE) {
   )))
   if (isTRUE(made$article$updated)) {
     cli::cli_inform(c("v" = "Everyone can read it at {.url {made$article$url}}"))
+    if (length(data_files)) {
+      cli::cli_inform(c("v" = "Readers' R has {.file {names(data_files)}}. You can take a file away in the document's Data tab."))
+    }
   } else if (publish) {
     cli::cli_warn(c("It wasn't published.", "x" = "{made$notPublished}"), call = NULL)
   } else if (!is.null(made$article)) {

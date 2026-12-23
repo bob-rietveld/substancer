@@ -33,7 +33,11 @@ used_files <- function(file, source, token) {
     if (is.null(place) || is.null(image_type(place))) missing <- c(missing, path)
     else images[[path]] <- place
   }
-  list(texts = texts, images = images, missing = unique(missing))
+  controls <- lapply(asked$controls, function(control) {
+    control$values <- unlist(control$values)
+    control
+  })
+  list(texts = texts, images = images, missing = unique(missing), controls = controls, shows_code = asked$showsCode)
 }
 
 # Where a file is, or NULL. Only for a path that the document itself writes, so
@@ -70,10 +74,6 @@ IMAGE_TYPES <- c(
 image_type <- function(path) {
   type <- IMAGE_TYPES[tolower(tools::file_ext(path))]
   if (is.na(type)) NULL else type[[1]]
-}
-
-encode <- function(path) {
-  gsub("\n", "", jsonlite::base64_enc(readBin(path, "raw", file.size(path))), fixed = TRUE)
 }
 
 as_pairs <- function(x) unname(Map(function(name, value) list(name, value), names(x), x))

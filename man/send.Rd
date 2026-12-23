@@ -4,12 +4,22 @@
 \alias{send}
 \title{Send a file to Substance}
 \usage{
-send(file, publish = FALSE, overwrite = FALSE, open = interactive())
+send(
+  file,
+  publish = FALSE,
+  data = FALSE,
+  overwrite = FALSE,
+  open = interactive()
+)
 }
 \arguments{
 \item{file}{A \code{.qmd}, \code{.Rmd} or \code{.md} file.}
 
 \item{publish}{Whether to publish it, so that everyone can read it.}
+
+\item{data}{Whether readers may change and run the code, in their own browser, with
+the data files it reads. \code{TRUE} finds the files, and shows them before anything
+goes. Or the names of the files, as the code writes them.}
 
 \item{overwrite}{Whether to replace changes that were made in Substance.}
 
@@ -31,7 +41,7 @@ as it does when you render it. Your own session and the file don't change.
 \section{What is sent}{
 The file itself with the files it includes, its bibliography and the images
 it shows, and what its R code prints and plots. Data files that the code reads
-are not sent. A table that the code prints is a result, so that is. For a file
+are not sent, unless you say so with \code{data}. A table that the code prints is a result, so that is. For a file
 in a repository on GitHub, also the names of the repository and the file.
 }
 
@@ -61,9 +71,39 @@ Readers see the code as they would in the rendered file: not where \code{echo} i
 \code{false}.
 }
 
+\section{Sliders and other controls}{
+A setting in the file's \code{params} that has an \code{input} becomes a control that
+readers can move, as in R Markdown: \code{slider}, \code{select}, \code{radio} or \code{checkbox}.
+Code reads it as \code{params$rate}.
+
+\if{html}{\out{<div class="sourceCode yaml">}}\preformatted{params:
+  rate: \{value: 5, input: slider, min: 1, max: 10, step: 1, label: Rate\}
+  region: \{value: North, input: select, choices: [North, South]\}
+}\if{html}{\out{</div>}}
+
+Readers need no R: with \code{publish = TRUE}, your computer works out what every
+position gives, running only the code that depends on it. An article can have
+200 positions: 100 for controls that change the same results, where every
+combination counts. A control can't decide which chunks run (\code{eval}).
+}
+
+\section{Letting readers run the code}{
+With \code{data = TRUE}, readers can change the code of the article and run it in
+their own browser. The files that the code reads go along, and everyone who can
+read the article can download them. \code{send()} lists them with their sizes and
+asks first; in a script, name them instead. Readers also see all the code, with
+the chunks that have \code{echo: false}.
+
+The files can be 25 MB together. They have to be in reach of the document's
+folder, with a path such as \code{data/sales.csv}. Without \code{data} the next time, the
+files go away and readers can't run the code any more. You can also remove a file
+in the document's Data tab.
+}
+
 \examples{
 \dontrun{
 send("report.qmd")
 send("report.qmd", publish = TRUE)
+send("report.qmd", publish = TRUE, data = "data/sales.csv")
 }
 }

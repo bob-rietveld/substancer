@@ -2,7 +2,7 @@
 
 Send a Quarto or R Markdown file to [Substance](https://substance.page) from RStudio, Positron or any R session.
 
-R runs on your own computer. Your data files stay there: Substance gets the text, the code, and the tables, plots and values the code gives.
+R runs on your own computer. Your data files stay there, unless you let readers use them: Substance gets the text, the code, and the tables, plots and values the code gives.
 
 ## Install
 
@@ -43,13 +43,41 @@ execute:
 
 `echo: false` and `include: false` on one chunk hide the code of that chunk. If you hide the code in Substance's Publish tab, it stays hidden. If you let readers run the code there, they can see all of it.
 
+## Sliders and other controls
+
+A setting with an `input` becomes a control that readers can move:
+
+```yaml
+params:
+  rate: {value: 5, input: slider, min: 1, max: 10, step: 1, label: Rate in percent}
+  region: {value: North, input: select, choices: [North, South]}   # or radio
+  bars: {value: true, input: checkbox}
+```
+
+Your code reads it as `params$rate`, in chunks and in the text. When you publish, `send()` works out what every position gives, on your computer, so readers need no R. It runs only the code that depends on the control.
+
+An article can have 200 positions, and 100 for controls that change the same results: two sliders with 10 steps that both change one plot are 100. A control can't decide which chunks run (`eval`).
+
+## Letting readers run your code
+
+```r
+send("report.qmd", publish = TRUE, data = TRUE)
+```
+
+Readers can now change the code of the article and run it in their own browser. The files your code reads go along: `send()` finds them, shows them with their sizes, and asks before anything goes. In a script, name them instead, as your code writes them: `data = c("data/sales.csv", "helpers.R")`.
+
+- Everyone who can read the article can download the files, and sees all of its code, also chunks with `echo: false`.
+- The files can be 25 MB together, and 20 MB each. Your code has to name them from the document's folder, such as `data/sales.csv`.
+- `send()` says which packages R in a browser doesn't have.
+- To take the files back, publish without `data`, or remove a file in the document's Data tab. Copies that readers downloaded stay with them.
+
 ## What is sent
 
 - The file, the files it includes, its bibliography and the images it shows.
 - What the R code prints and plots, and the values of `` `r x` `` in the text. A table your code prints is part of that, so print only what readers may see.
 - For a file in a repository on GitHub: the names of the repository and the file, to find the document that was imported from it.
 
-Data files that the code reads are never sent. So if you change R code in Substance and run it there, add the data to the document first.
+Data files that the code reads are sent only with `data`. If you change R code in Substance and run it there, add the data to the document there first.
 
 Interactive widgets (htmlwidgets) and plots over 10 MB are not supported yet. Code in other languages is shown, not run.
 
@@ -59,4 +87,4 @@ On RStudio Server and Posit Workbench, `sign_in()` gives you a code to confirm i
 
 ## Development
 
-`inst/tables.R` comes from the Substance repository; `data-raw/tables.mjs` makes it. To try the package against a local Substance, set `SUBSTANCE_URL` to the address of its HTTP actions, such as `http://127.0.0.1:3211`.
+`inst/tables.R` and `inst/analyse.R` come from the Substance repository; `data-raw/tables.mjs` makes them. To try the package against a local Substance, set `SUBSTANCE_URL` to the address of its HTTP actions, such as `http://127.0.0.1:3211`.

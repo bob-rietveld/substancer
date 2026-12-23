@@ -12,11 +12,13 @@ user_agent <- function(req) {
 }
 
 # Substance says what went wrong in a sentence: {"error": "..."}.
+said <- function(resp) {
+  body <- tryCatch(httr2::resp_body_json(resp), error = function(e) NULL)
+  if (is.character(body$error)) body$error
+}
+
 perform <- function(req) {
-  req <- httr2::req_error(req, body = function(resp) {
-    body <- tryCatch(httr2::resp_body_json(resp), error = function(e) NULL)
-    if (is.character(body$error)) body$error
-  })
+  req <- httr2::req_error(req, body = said)
   tryCatch(
     httr2::req_perform(req),
     httr2_failure = function(e) {
@@ -56,6 +58,29 @@ post <- function(path, body, token) {
   })
   httr2::resp_body_json(resp)
 }
+
+# Sends plots, images and data files, several at a time. Returns their ids, in the same order.
+upload <- function(paths, token) {
+  paths <- unname(paths)
+  if (!length(paths)) return(list())
+  if (length(paths) > MAX_FILES) {
+    cli::cli_abort(c(
+      "This is too much for one document: {length(paths)} plots and images, and Substance takes {MAX_FILES}.",
+      "i" = "Give the controls fewer steps."
+    ), call = NULL)
+  }
+  requests <- lapply(paths, function(path) {
+    req <- httr2::req_auth_bearer_token(request_to("/r/upload"), token)
+    type <- image_type(path)
+    req <- httr2::req_body_file(req, path, type = if (is.null(type)) "application/octet-stream" else type)
+    req <- httr2::req_error(req, body = said)
+    httr2::req_retry(req, max_tries = 3, retry_on_failure = TRUE)
+  })
+  answers <- httr2::req_perform_parallel(requests, progress = FALSE, max_active = 6)
+  lapply(answers, function(answer) httr2::resp_body_json(answer)$id)
+}
+
+MAX_FILES <- 800
 
 # Substance takes 20 MiB at a time.
 MAX_REQUEST <- 20e6

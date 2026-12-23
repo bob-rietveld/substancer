@@ -1,10 +1,20 @@
 # Runs the file in an R session of its own, and brings back what it gave.
-run_file <- function(file, source, out) {
+# With `all`, also for every position of its controls. `progress` hears how many of
+# those are done.
+run_file <- function(file, source, out, controls = list(), all = FALSE,
+                     progress = function(done, total) NULL) {
   dir.create(out)
+  heard <- function(line) {
+    at <- regmatches(line, regexec(paste0("^", PROGRESS, "(\\d+) (\\d+)"), line))[[1]]
+    if (length(at)) progress(as.integer(at[[2]]), as.integer(at[[3]]))
+  }
   tryCatch(
     callr::r(
       function(...) utils::getFromNamespace("collect", "substancer")(...),
-      args = list(source = source, dir = dirname(file), out = out),
+      args = list(
+        source = source, dir = dirname(file), out = out, controls = controls, all = all
+      ),
+      callback = heard,
       wd = dirname(file),
       # Packages and settings of the project, as when it is rendered.
       user_profile = "project",
@@ -19,8 +29,8 @@ run_file <- function(file, source, out) {
 
 # Runs in that session. Knits the source with hooks that keep each chunk's
 # results apart, the way an R block in Substance shows them, instead of writing a
-# file. Returns list(chunks, values, skipped).
-collect <- function(source, dir, out) {
+# file. Returns list(chunks, values, skipped, variants).
+collect <- function(source, dir, out, controls = list(), all = FALSE) {
   setwd(dir)
   source <- normal_lines(source)
   global <- globalenv()
@@ -30,17 +40,19 @@ collect <- function(source, dir, out) {
     viewer = NULL, browser = function(url, ...) invisible(), device = function(...) grDevices::pdf(NULL)
   )
   meta <- front_matter(source)
-  if (length(meta$params)) {
-    # R Markdown's long form: {value: 5, input: slider, ...}.
-    assign("params", lapply(meta$params, function(p) {
-      if (is.list(p) && "value" %in% names(p)) p$value else p
-    }), envir = global)
+  # R Markdown's long form: {value: 5, input: slider, ...}.
+  params <- lapply(meta$params, function(p) {
+    if (is.list(p) && "value" %in% names(p)) p$value else p
+  })
+  # A control is where Substance has it, which is always one of its steps.
+  for (control in controls) {
+    params[[control$name]] <- control_value(control, control$value)
   }
+  if (length(params)) assign("params", params, envir = global)
   # Makes data frames, models and tables print as a line of JSON.
   eval(parse(system.file("tables.R", package = "substancer"), encoding = "UTF-8"), global)
   options(substance.sinks = sinks_of_knitr(), substance.tables = TRUE)
 
-  results <- new_results()
   knitr::opts_knit$set(root.dir = dir)
   svg_only <- !capabilities("png")
   do.call(knitr::opts_chunk$set, c(
@@ -49,20 +61,49 @@ collect <- function(source, dir, out) {
       dpi = 144,
       # The size of a plot in Substance: 720 by 480 pixels.
       fig.width = 7, fig.height = 7 * 480 / 720,
-      fig.path = file.path(out, "plot-"),
       comment = NA,
       # As in Quarto: an error stops the file, unless the chunk expects it.
-      error = FALSE,
-      render = function(x, ...) results$show(x)
+      error = FALSE
     ),
     chunk_defaults(meta)
   ))
+  # Quarto also writes `{r} x` for `r x`.
+  text <- gsub("`\\{r\\} ", "`r ", source)
+  knit <- function(step, prefix = "") knit_steps(text, step, file.path(out, paste0(prefix, "plot-")))
+  first <- first_run(keep = all && length(controls) > 0)
+  got <- knit(first$step)
+  got$variants <- list()
+  if (all && length(controls)) {
+    ran <- first$done()
+    more <- every_position(controls, ran$items, ran$snaps, got, params, knit, function(done, total) {
+      cat(PROGRESS, done, " ", total, "\n", sep = "", file = stderr())
+    })
+    got$variants <- more$variants
+    got$skipped <- union(got$skipped, more$notes)
+  }
+  got
+}
+
+# Starts the lines with which the session says how far it is.
+PROGRESS <- "substancer-progress:"
+
+# Knits the text. `step(kind, code, options)` hears of each R chunk and each value
+# in the text before it runs, and says whether it should.
+knit_steps <- function(text, step, plots) {
+  results <- new_results()
+  knitr::opts_chunk$set(render = function(x, ...) results$show(x))
   # knitr calls the hook of an option for every chunk that has it, just before the
   # chunk runs. Every chunk has `eval`.
   knitr::opts_hooks$set(eval = function(options) {
+    is_r <- identical(tolower(options$engine), "r")
+    if (is_r && !isFALSE(options$eval) &&
+        !step("chunk", paste(options$code, collapse = "\n"), option_code(options))) {
+      options$eval <- FALSE
+    }
     results$start(options)
     options$cache <- FALSE # What comes out of the cache passes no hooks.
-    if (!identical(tolower(options$engine), "r")) {
+    options$fig.path <- plots
+    if (!is_r) {
       # Other languages are shown, not run, and need nothing installed.
       nothing <- list(function(options) "")
       names(nothing) <- options$engine
@@ -82,14 +123,12 @@ collect <- function(source, dir, out) {
     error = hook(results$error),
     plot = hook(results$plot),
     evaluate.inline = function(code, envir) {
-      results$value(code, format_value(eval(parse(text = code), envir)))
+      if (step("value", code)) results$value(code, format_value(eval(parse(text = code), envir)))
       ""
     }
   )
-  # Quarto also writes `{r} x` for `r x`.
-  text <- gsub("`\\{r\\} ", "`r ", source)
   tryCatch(
-    knitr::knit(text = text, quiet = TRUE, envir = global),
+    knitr::knit(text = text, quiet = TRUE, envir = globalenv()),
     error = function(e) stop(results$where(), conditionMessage(e), call. = FALSE)
   )
   results$all()
