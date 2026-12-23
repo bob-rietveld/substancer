@@ -17,8 +17,8 @@ you when left out.}
 Nothing, invisibly.
 }
 \description{
-Opens Substance in your browser, where you allow this computer to write
-documents as you. You stay signed in until you call \code{sign_out()} or haven't
+Opens Substance in your browser, where you allow this computer to write and
+publish documents as you. Nothing is published unless you ask for it. You stay signed in until you call \code{sign_out()} or haven't
 used it for 30 days. \code{send()} calls it for you when it is needed.
 }
 \details{
@@ -27,7 +27,8 @@ you get a code to confirm in the browser instead. That sign-in lasts an hour.
 
 For scripts that run without you, make an API key in Substance under
 Settings, Agents, and set it as the environment variable
-\code{SUBSTANCE_API_KEY}. It is used instead of signing in.
+\code{SUBSTANCE_API_KEY}. It is used instead of signing in. A key can only publish
+when you let agents publish, under Settings, Agents.
 }
 \examples{
 \dontrun{

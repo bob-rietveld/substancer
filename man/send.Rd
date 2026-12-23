@@ -4,20 +4,25 @@
 \alias{send}
 \title{Send a file to Substance}
 \usage{
-send(file, open = interactive())
+send(file, publish = FALSE, overwrite = FALSE, open = interactive())
 }
 \arguments{
 \item{file}{A \code{.qmd}, \code{.Rmd} or \code{.md} file.}
 
-\item{open}{Whether to open the document in your browser.}
+\item{publish}{Whether to publish it, so that everyone can read it.}
+
+\item{overwrite}{Whether to replace changes that were made in Substance.}
+
+\item{open}{Whether to open the result in your browser.}
 }
 \value{
-The address of the document, invisibly.
+The address of the document, or of the article when it was published,
+invisibly.
 }
 \description{
 Runs the R code of a Quarto or R Markdown file on your computer and makes a
-private document of it on Substance, with its tables, plots and values in
-place. Nobody else sees the document until you share or publish it there.
+document of it on Substance, with its tables, plots and values in place. It is a
+private draft, until you publish it with \code{publish = TRUE} or in Substance.
 }
 \details{
 The file runs from top to bottom in a new R session, in the file's folder,
@@ -26,13 +31,39 @@ as it does when you render it. Your own session and the file don't change.
 \section{What is sent}{
 The file itself with the files it includes, its bibliography and the images
 it shows, and what its R code prints and plots. Data files that the code reads
-are not sent. A table that the code prints is a result, so that is.
+are not sent. A table that the code prints is a result, so that is. For a file
+in a repository on GitHub, also the names of the repository and the file.
+}
 
-Sending a file again makes another document.
+\section{Sending a file again}{
+updates the same document. \code{send()} remembers it in \verb{_substance.yml}, next to
+the file. Keep that file with yours, for example in git. To send a file as a new
+document, remove it from \verb{_substance.yml}.
+
+Your file stays the original. If someone changed the text in Substance since
+you last sent it, \code{send()} stops and says so. With \code{overwrite = TRUE} the file
+replaces those changes; the history of the document keeps them.
+
+A document that was imported from GitHub, or committed to it, gets its text
+from there. \code{send()} then adds only the results, for the code that is the same.
+}
+
+\section{Publishing}{
+\code{publish = TRUE} puts the document on your publication as an article, or updates
+the article it has. An article keeps its address. The top of the file can say:
+\itemize{
+\item \code{title} and \code{subtitle} (or else \code{description}).
+\item \code{slug}: the end of the address. Without it, that is the name of the file.
+\item \code{image}: the cover, an image file.
+}
+
+Readers see the code as they would in the rendered file: not where \code{echo} is
+\code{false}.
 }
 
 \examples{
 \dontrun{
 send("report.qmd")
+send("report.qmd", publish = TRUE)
 }
 }

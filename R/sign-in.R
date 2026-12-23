@@ -1,7 +1,7 @@
 #' Sign in to Substance
 #'
-#' Opens Substance in your browser, where you allow this computer to write
-#' documents as you. You stay signed in until you call `sign_out()` or haven't
+#' Opens Substance in your browser, where you allow this computer to write and
+#' publish documents as you. Nothing is published unless you ask for it. You stay signed in until you call `sign_out()` or haven't
 #' used it for 30 days. `send()` calls it for you when it is needed.
 #'
 #' Where no browser can come back to R, as on RStudio Server or Posit Workbench,
@@ -9,7 +9,8 @@
 #'
 #' For scripts that run without you, make an API key in Substance under
 #' Settings, Agents, and set it as the environment variable
-#' `SUBSTANCE_API_KEY`. It is used instead of signing in.
+#' `SUBSTANCE_API_KEY`. It is used instead of signing in. A key can only publish
+#' when you let agents publish, under Settings, Agents.
 #'
 #' @param method `"browser"`, or `"code"` to confirm a code instead. Chosen for
 #'   you when left out.
@@ -54,7 +55,7 @@ sign_out <- function() {
   invisible()
 }
 
-SCOPES <- "documents:read documents:write"
+SCOPES <- "documents:read documents:write publish"
 
 default_method <- function() {
   remote <- Sys.getenv("RSTUDIO_PROGRAM_MODE") == "server" ||
