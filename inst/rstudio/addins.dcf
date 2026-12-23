@@ -1,0 +1,9 @@
+Name: Send draft to Substance
+Description: Runs the open Quarto or R Markdown file and makes a private draft of it on Substance, or updates it.
+Binding: send_draft_addin
+Interactive: true
+
+Name: Publish to Substance
+Description: Publishes the open Quarto or R Markdown file on Substance, or updates its article.
+Binding: publish_addin
+Interactive: true

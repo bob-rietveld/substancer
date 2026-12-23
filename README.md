@@ -20,7 +20,22 @@ send("report.qmd")                   # a private draft
 send("report.qmd", publish = TRUE)   # an article everyone can read
 ```
 
+There is a [short guide](https://substance.page/r) too.
+
 The first time, your browser opens and asks whether R may write and publish documents as you. Then the file runs in a fresh R session, and a private draft opens in Substance. Nobody else sees it until you share or publish it. To publish, set up your publication in Substance once, under Settings, Publishing.
+
+### From the menu
+
+Two menu items send the file you have open, and save it first: **Send draft to Substance** and **Publish to Substance**, which asks before it publishes.
+
+- RStudio: open **Addins** in the toolbar. **Tools > Modify Keyboard Shortcuts** gives them keys.
+- Positron: open the Command Palette and run **R: Run RStudio Addin**.
+
+For R Markdown files, RStudio's Knit button can send too. Run `substancer::sign_in()` once, and put this at the top of the file:
+
+```yaml
+knit: substancer::knit_and_send
+```
 
 ## Sending a file again
 

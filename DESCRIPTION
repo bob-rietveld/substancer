@@ -22,6 +22,7 @@ Imports:
     httr2 (>= 1.1.0),
     jsonlite,
     knitr (>= 1.42),
+    rstudioapi,
     svglite,
     yaml
 Suggests:
