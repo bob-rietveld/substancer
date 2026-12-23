@@ -61,6 +61,22 @@ Readers see the code as they would in the rendered file: not where \code{echo} i
 \code{false}.
 }
 
+\section{Sliders and other controls}{
+A setting in the file's \code{params} that has an \code{input} becomes a control that
+readers can move, as in R Markdown: \code{slider}, \code{select}, \code{radio} or \code{checkbox}.
+Code reads it as \code{params$rate}.
+
+\if{html}{\out{<div class="sourceCode yaml">}}\preformatted{params:
+  rate: \{value: 5, input: slider, min: 1, max: 10, step: 1, label: Rate\}
+  region: \{value: North, input: select, choices: [North, South]\}
+}\if{html}{\out{</div>}}
+
+Readers need no R: with \code{publish = TRUE}, your computer works out what every
+position gives, running only the code that depends on it. An article can have
+200 positions: 100 for controls that change the same results, where every
+combination counts. A control can't decide which chunks run (\code{eval}).
+}
+
 \examples{
 \dontrun{
 send("report.qmd")

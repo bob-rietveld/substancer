@@ -43,6 +43,21 @@ execute:
 
 `echo: false` and `include: false` on one chunk hide the code of that chunk. If you hide the code in Substance's Publish tab, it stays hidden. If you let readers run the code there, they can see all of it.
 
+## Sliders and other controls
+
+A setting with an `input` becomes a control that readers can move:
+
+```yaml
+params:
+  rate: {value: 5, input: slider, min: 1, max: 10, step: 1, label: Rate in percent}
+  region: {value: North, input: select, choices: [North, South]}   # or radio
+  bars: {value: true, input: checkbox}
+```
+
+Your code reads it as `params$rate`, in chunks and in the text. When you publish, `send()` works out what every position gives, on your computer, so readers need no R. It runs only the code that depends on the control.
+
+An article can have 200 positions, and 100 for controls that change the same results: two sliders with 10 steps that both change one plot are 100. A control can't decide which chunks run (`eval`).
+
 ## What is sent
 
 - The file, the files it includes, its bibliography and the images it shows.
@@ -59,4 +74,4 @@ On RStudio Server and Posit Workbench, `sign_in()` gives you a code to confirm i
 
 ## Development
 
-`inst/tables.R` comes from the Substance repository; `data-raw/tables.mjs` makes it. To try the package against a local Substance, set `SUBSTANCE_URL` to the address of its HTTP actions, such as `http://127.0.0.1:3211`.
+`inst/tables.R` and `inst/analyse.R` come from the Substance repository; `data-raw/tables.mjs` makes them. To try the package against a local Substance, set `SUBSTANCE_URL` to the address of its HTTP actions, such as `http://127.0.0.1:3211`.

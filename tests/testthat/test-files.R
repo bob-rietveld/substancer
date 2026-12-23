@@ -31,9 +31,9 @@ test_that("each image is sent once", {
   writeBin(as.raw(1:3), image)
   used <- list(texts = character(), images = c("a.png" = image, "./a.png" = image))
   results <- list(chunks = list(list(code = "x", output = "", plots = image, failed = FALSE)), values = list())
-  body <- document_body(file.path(dir, "x.qmd"), "text", used, results)
-  expect_length(body$files, 1)
-  expect_equal(body$files[[1]], list(type = "image/png", data = "AQID"))
+  sent <- document_body(file.path(dir, "x.qmd"), "text", used, results)
+  body <- sent$body
+  expect_equal(sent$files, image)
   expect_equal(body$images, list(list("a.png", 0L), list("./a.png", 0L)))
   expect_equal(body$chunks[[1]]$plots, list(0L))
 })

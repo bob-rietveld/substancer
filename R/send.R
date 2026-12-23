@@ -39,6 +39,23 @@
 #' Readers see the code as they would in the rendered file: not where `echo` is
 #' `false`.
 #'
+#' # Sliders and other controls
+#'
+#' A setting in the file's `params` that has an `input` becomes a control that
+#' readers can move, as in R Markdown: `slider`, `select`, `radio` or `checkbox`.
+#' Code reads it as `params$rate`.
+#'
+#' ```yaml
+#' params:
+#'   rate: {value: 5, input: slider, min: 1, max: 10, step: 1, label: Rate}
+#'   region: {value: North, input: select, choices: [North, South]}
+#' ```
+#'
+#' Readers need no R: with `publish = TRUE`, your computer works out what every
+#' position gives, running only the code that depends on it. An article can have
+#' 200 positions: 100 for controls that change the same results, where every
+#' combination counts. A control can't decide which chunks run (`eval`).
+#'
 #' @param file A `.qmd`, `.Rmd` or `.md` file.
 #' @param publish Whether to publish it, so that everyone can read it.
 #' @param overwrite Whether to replace changes that were made in Substance.
@@ -66,23 +83,30 @@ send <- function(file, publish = FALSE, overwrite = FALSE, open = interactive())
   token <- check_target(file, place, publish, overwrite, token)
   used <- used_files(file, source, token)
 
-  results <- list(chunks = list(), values = list(), skipped = character())
+  results <- list(chunks = list(), values = list(), skipped = character(), variants = list())
   if (has_r(expand_includes(source, used$texts))) {
-    cli::cli_progress_step("Running the R code in {.file {basename(file)}}")
+    at <- ""
+    here <- environment()
+    cli::cli_progress_step("Running the R code in {.file {basename(file)}}{at}")
     out <- tempfile("substancer-")
     on.exit(unlink(out, recursive = TRUE), add = TRUE)
-    results <- run_file(file, expand_includes(source, used$texts), out)
+    results <- run_file(
+      file, expand_includes(source, used$texts), out,
+      controls = used$controls, all = publish,
+      progress = function(done, total) {
+        at <<- sprintf(" for each position of its controls (%d of %d)", done, total)
+        cli::cli_progress_update(.envir = here)
+      }
+    )
     cli::cli_progress_done()
   }
 
-  body <- c(
-    document_body(file, source, used, results),
-    place,
-    list(publish = publish, overwrite = overwrite)
-  )
+  sent <- document_body(file, source, used, results)
   cli::cli_progress_step("Sending it to Substance")
   # The code can take longer than a token lasts.
-  made <- post("/r/documents", body, require_token())
+  token <- require_token()
+  sent$body$files <- upload(sent$files, token)
+  made <- post("/r/documents", c(sent$body, place, list(publish = publish, overwrite = overwrite)), token)
   cli::cli_progress_done()
   save_link(file, made)
   report(made, used$missing, results$skipped, publish)
@@ -123,30 +147,44 @@ check_target <- function(file, place, publish, overwrite, token) {
   token
 }
 
+# What Substance gets of a file, and the plots and images that go before it.
 document_body <- function(file, source, used, results) {
-  files <- list()
-  place <- integer()
-  # The place of an image among the files, which hold each of them once.
-  add <- function(path) {
-    if (path %in% names(place)) return(place[[path]])
-    files[[length(files) + 1]] <<- list(type = image_type(path), data = encode(path))
-    place[[path]] <<- length(files) - 1L
-    place[[path]]
+  files <- character()
+  # A place for each file with other contents. An article keeps plots of its own:
+  # they go when it changes, and those of the document stay.
+  places <- function() {
+    known <- integer()
+    function(path) {
+      what <- tools::md5sum(path)[[1]]
+      if (!what %in% names(known)) {
+        files[[length(files) + 1]] <<- path
+        known[[what]] <<- length(files) - 1L
+      }
+      known[[what]]
+    }
   }
-  images <- lapply(names(used$images), function(name) list(name, add(used$images[[name]])))
-  chunks <- lapply(results$chunks, function(chunk) {
-    chunk$plots <- lapply(chunk$plots, add)
-    chunk
-  })
-  list(
+  own <- places()
+  images <- lapply(names(used$images), function(name) list(name, own(used$images[[name]])))
+  with_places <- function(chunks, add) {
+    lapply(chunks, function(chunk) {
+      chunk$plots <- lapply(chunk$plots, add)
+      chunk
+    })
+  }
+  in_article <- places()
+  body <- list(
     fileName = basename(file),
     source = source,
     texts = as_pairs(used$texts),
     images = images,
-    files = files,
-    chunks = chunks,
-    values = results$values
+    chunks = with_places(results$chunks, own),
+    values = results$values,
+    variants = lapply(results$variants, function(variant) {
+      variant$chunks <- with_places(variant$chunks, in_article)
+      variant
+    })
   )
+  list(body = body, files = files)
 }
 
 report <- function(made, missing, skipped, publish = FALSE) {
