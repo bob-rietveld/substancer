@@ -1,0 +1,33 @@
+Package: substancer
+Title: Send Quarto and R Markdown Files to Substance
+Version: 0.0.0.9000
+Authors@R:
+    person("Bob", "Rietveld", role = c("aut", "cre"),
+           email = "10638517+bob-rietveld@users.noreply.github.com")
+Description: Turns a Quarto or R Markdown file into a document on Substance
+    (<https://substance.page>) from 'RStudio', 'Positron' or any R session.
+    R runs on your own computer: the text, the code and its results are sent,
+    your data files stay where they are.
+License: MIT + file LICENSE
+URL: https://github.com/bob-rietveld/substancer
+BugReports: https://github.com/bob-rietveld/substancer/issues
+Encoding: UTF-8
+Depends:
+    R (>= 4.1)
+Imports:
+    callr,
+    cli,
+    evaluate,
+    httpuv,
+    httr2 (>= 1.0.0),
+    jsonlite,
+    knitr (>= 1.42),
+    svglite,
+    yaml
+Suggests:
+    ggplot2,
+    testthat (>= 3.0.0),
+    withr
+Config/testthat/edition: 3
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.2
