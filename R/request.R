@@ -1,5 +1,5 @@
 substance_url <- function() {
-  sub("/+$", "", Sys.getenv("SUBSTANCE_URL", "https://api.substance.page"))
+  sub("/+$", "", Sys.getenv("SUBSTANCE_URL", DEFAULT_SERVER))
 }
 
 request_to <- function(path) {

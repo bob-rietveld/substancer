@@ -16,17 +16,38 @@ pak::pak("bob-rietveld/substancer")
 ```r
 library(substancer)
 
-send("report.qmd")
+send("report.qmd")                   # a private draft
+send("report.qmd", publish = TRUE)   # an article everyone can read
 ```
 
-The first time, your browser opens and asks whether R may write documents as you. Then the file runs in a fresh R session, and a private draft opens in Substance. Nobody else sees it until you share or publish it.
+The first time, your browser opens and asks whether R may write and publish documents as you. Then the file runs in a fresh R session, and a private draft opens in Substance. Nobody else sees it until you share or publish it. To publish, set up your publication in Substance once, under Settings, Publishing.
 
-Sending a file again makes another document. Updating one, and publishing from R, come next.
+## Sending a file again
+
+This updates the same document. `send()` remembers it in `_substance.yml` next to the file; keep that with your file. An article keeps its address.
+
+Your file stays the original. If someone changed the text in Substance since you last sent it, `send()` stops and says so. `overwrite = TRUE` replaces their changes, and the document's history keeps them.
+
+If the document was imported from GitHub or committed to it, its text comes from there. `send()` then adds only the results, for the code that is the same.
+
+## What the top of the file can say
+
+```yaml
+title: Fuel use
+subtitle: What cars need     # or description
+slug: fuel-use               # the end of the address; otherwise the file's name
+image: cover.png             # the cover
+execute:
+  echo: false                # readers don't see the code
+```
+
+`echo: false` and `include: false` on one chunk hide the code of that chunk. If you hide the code in Substance's Publish tab, it stays hidden. If you let readers run the code there, they can see all of it.
 
 ## What is sent
 
 - The file, the files it includes, its bibliography and the images it shows.
 - What the R code prints and plots, and the values of `` `r x` `` in the text. A table your code prints is part of that, so print only what readers may see.
+- For a file in a repository on GitHub: the names of the repository and the file, to find the document that was imported from it.
 
 Data files that the code reads are never sent. So if you change R code in Substance and run it there, add the data to the document first.
 
@@ -34,7 +55,7 @@ Interactive widgets (htmlwidgets) and plots over 10 MB are not supported yet. Co
 
 ## Without a browser
 
-On RStudio Server and Posit Workbench, `sign_in()` gives you a code to confirm in the browser. For scripts, make an API key in Substance under Settings, Agents, and set it as `SUBSTANCE_API_KEY`.
+On RStudio Server and Posit Workbench, `sign_in()` gives you a code to confirm in the browser. For scripts, make an API key in Substance under Settings, Agents, and set it as `SUBSTANCE_API_KEY`. A key can publish only if you let agents publish there.
 
 ## Development
 
