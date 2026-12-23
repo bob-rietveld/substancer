@@ -59,8 +59,9 @@ post <- function(path, body, token) {
   httr2::resp_body_json(resp)
 }
 
-# Sends plots and images, several at a time. Returns their ids, in the same order.
+# Sends plots, images and data files, several at a time. Returns their ids, in the same order.
 upload <- function(paths, token) {
+  paths <- unname(paths)
   if (!length(paths)) return(list())
   if (length(paths) > MAX_FILES) {
     cli::cli_abort(c(
@@ -70,7 +71,8 @@ upload <- function(paths, token) {
   }
   requests <- lapply(paths, function(path) {
     req <- httr2::req_auth_bearer_token(request_to("/r/upload"), token)
-    req <- httr2::req_body_file(req, path, type = image_type(path))
+    type <- image_type(path)
+    req <- httr2::req_body_file(req, path, type = if (is.null(type)) "application/octet-stream" else type)
     req <- httr2::req_error(req, body = said)
     httr2::req_retry(req, max_tries = 3, retry_on_failure = TRUE)
   })

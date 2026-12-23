@@ -37,7 +37,7 @@ used_files <- function(file, source, token) {
     control$values <- unlist(control$values)
     control
   })
-  list(texts = texts, images = images, missing = unique(missing), controls = controls)
+  list(texts = texts, images = images, missing = unique(missing), controls = controls, shows_code = asked$showsCode)
 }
 
 # Where a file is, or NULL. Only for a path that the document itself writes, so
