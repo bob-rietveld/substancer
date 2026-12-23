@@ -4,24 +4,25 @@
 \name{substancer-package}
 \alias{substancer}
 \alias{substancer-package}
-\title{substancer: Send Quarto and R Markdown Files to Substance}
+\title{substancer: Send 'Quarto' and 'R Markdown' Files to 'Substance'}
 \description{
-Turns a Quarto or R Markdown file into a document on Substance (\url{https://substance.page}) from 'RStudio', 'Positron' or any R session. R runs on your own computer: the text, the code and its results are sent, your data files stay where they are.
+Turns a 'Quarto' or 'R Markdown' file into a document or a published article on 'Substance' (\url{https://substance.page}), a service for writing with text, data and R code. The code runs on your own computer, and the text, the code and its tables, plots and values are sent. Settings in the file's parameters can become sliders and choices that readers move without having R. Sending a file again updates the same article. Includes menu items for 'RStudio' and 'Positron'.
 }
 \seealso{
 Useful links:
 \itemize{
   \item \url{https://github.com/bob-rietveld/substancer}
+  \item \url{https://substance.page/r}
   \item Report bugs at \url{https://github.com/bob-rietveld/substancer/issues}
 }
 
 }
 \author{
-\strong{Maintainer}: Bob Rietveld \email{10638517+bob-rietveld@users.noreply.github.com}
+\strong{Maintainer}: Bob Rietveld \email{support@mail.substance.page} [copyright holder]
 
 Authors:
 \itemize{
-  \item Bob Rietveld \email{10638517+bob-rietveld@users.noreply.github.com}
+  \item Bob Rietveld \email{support@mail.substance.page} [copyright holder]
 }
 
 }

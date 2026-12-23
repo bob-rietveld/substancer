@@ -1,15 +1,18 @@
 Package: substancer
-Title: Send Quarto and R Markdown Files to Substance
-Version: 0.0.0.9000
+Title: Send 'Quarto' and 'R Markdown' Files to 'Substance'
+Version: 0.1.0
 Authors@R:
-    person("Bob", "Rietveld", role = c("aut", "cre"),
-           email = "10638517+bob-rietveld@users.noreply.github.com")
-Description: Turns a Quarto or R Markdown file into a document on Substance
-    (<https://substance.page>) from 'RStudio', 'Positron' or any R session.
-    R runs on your own computer: the text, the code and its results are sent,
-    your data files stay where they are.
+    person("Bob", "Rietveld", role = c("aut", "cre", "cph"),
+           email = "support@mail.substance.page")
+Description: Turns a 'Quarto' or 'R Markdown' file into a document or a published
+    article on 'Substance' (<https://substance.page>), a service for writing with
+    text, data and R code. The code runs on your own computer, and the text, the
+    code and its tables, plots and values are sent. Settings in the file's
+    parameters can become sliders and choices that readers move without having R.
+    Sending a file again updates the same article. Includes menu items for
+    'RStudio' and 'Positron'.
 License: MIT + file LICENSE
-URL: https://github.com/bob-rietveld/substancer
+URL: https://github.com/bob-rietveld/substancer, https://substance.page/r
 BugReports: https://github.com/bob-rietveld/substancer/issues
 Encoding: UTF-8
 Depends:
