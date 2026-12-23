@@ -22,6 +22,7 @@ run_file <- function(file, source, out) {
 # file. Returns list(chunks, values, skipped).
 collect <- function(source, dir, out) {
   setwd(dir)
+  source <- normal_lines(source)
   global <- globalenv()
   options(
     warn = 1, width = 80,

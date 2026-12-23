@@ -63,3 +63,11 @@ test_that("values are written as in Substance", {
   expect_equal(format_value(as.Date("2026-01-02")), "2026-01-02")
   expect_equal(format_value(list(1)), "<list>")
 })
+
+test_that("a file with Windows line ends runs the same", {
+  skip_on_cran()
+  dir <- withr::local_tempdir()
+  source <- "---\r\nparams:\r\n  n: 2\r\n---\r\n```{r}\r\nparams$n\r\n```\r\n"
+  got <- run_file(file.path(dir, "x.qmd"), source, file.path(dir, "out"))
+  expect_equal(got$chunks[[1]]$output, "[1] 2")
+})
