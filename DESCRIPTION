@@ -1,6 +1,6 @@
 Package: substancer
 Title: Send 'Quarto' and 'R Markdown' Files to 'Substance'
-Version: 0.1.0.9000
+Version: 0.1.0
 Authors@R:
     person("Bob", "Rietveld", role = c("aut", "cre", "cph"),
            email = "support@mail.substance.page")
