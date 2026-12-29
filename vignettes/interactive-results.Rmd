@@ -5,7 +5,7 @@ description: "Charts, tables and a map that readers can use, and code that they 
 
 Interactive results of R code stay interactive on Substance. This page has one of each kind that people use most. It comes from [an R Markdown file](https://github.com/bob-rietveld/substancer/blob/HEAD/vignettes/interactive-results.Rmd) in the package, and `send_package()` put it here. `send()` does the same with a file of your own.
 
-You can also change the code and choose **Run**. R then runs in your browser, on your own computer. The first run takes some seconds, because R and the packages load first.
+You can also change the code and choose **Run**. R then runs in your browser, on your own computer. The first run can take up to a minute, because R and the packages load first.
 
 ## A plot to change
 
