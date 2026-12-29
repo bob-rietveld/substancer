@@ -1,8 +1,8 @@
 # Runs the file in an R session of its own, and brings back what it gave.
 # With `all`, also for every position of its controls. `progress` hears how many of
-# those are done.
+# those are done. `lib` is a library to look in first.
 run_file <- function(file, source, out, controls = list(), all = FALSE,
-                     progress = function(done, total) NULL) {
+                     progress = function(done, total) NULL, lib = NULL) {
   dir.create(out)
   heard <- function(line) {
     at <- regmatches(line, regexec(paste0("^", PROGRESS, "(\\d+) (\\d+)"), line))[[1]]
@@ -16,6 +16,7 @@ run_file <- function(file, source, out, controls = list(), all = FALSE,
       ),
       callback = heard,
       wd = dirname(file),
+      libpath = c(lib, .libPaths()),
       # Packages and settings of the project, as when it is rendered.
       user_profile = "project",
       package = FALSE
@@ -102,6 +103,9 @@ knit_steps <- function(text, step, plots) {
     }
     results$start(options)
     options$cache <- FALSE # What comes out of the cache passes no hooks.
+    # Vignettes often ask for output as comments, which would hide the tables.
+    options$comment <- NA
+    options$collapse <- FALSE
     options$fig.path <- plots
     if (!is_r) {
       # Other languages are shown, not run, and need nothing installed.
