@@ -604,6 +604,29 @@ local({
 
   # --- Tables made with gt, kable, tinytable, flextable, ... ---------------------
 
+  # kable(format = "pipe") or "markdown", which R Markdown files often ask for.
+  pipe_html <- function(lines) {
+    lines <- unlist(strsplit(lines, "\n", fixed = TRUE))
+    rule <- grep("^\\|[-:| ]*-[-:| ]*\\|$", lines)
+    if (!length(rule) || rule[1] < 2) return(NULL)
+    # Several tables side by side stay as R prints them.
+    if (sum(grepl("^\\|:?-+:?\\|", lines)) > 1) return(NULL)
+    cells <- function(line) trimws(strsplit(sub("\\|$", "", sub("^\\|", "", line)), "|", fixed = TRUE)[[1]])
+    marks <- cells(lines[rule[1]])
+    side <- ifelse(grepl("^:.*:$", marks), "center", ifelse(grepl(":$", marks), "right", "left"))
+    row <- function(line, tag) {
+      text <- gsub("<(?!br\\b)", "&lt;", cells(line), perl = TRUE)
+      length(text) <- length(side)
+      text[is.na(text)] <- ""
+      paste0("<tr>", paste0("<", tag, " align='", side, "'>", text, "</", tag, ">", collapse = ""), "</tr>")
+    }
+    title <- grep("^Table: ", lines[seq_len(rule[1] - 1)], value = TRUE)
+    body <- lines[-seq_len(rule[1])]
+    paste0("<table>", if (length(title)) paste0("<caption>", gsub("<", "&lt;", sub("^Table: ", "", title[1]), fixed = TRUE), "</caption>"),
+      "<thead>", row(lines[rule[1] - 1], "th"), "</thead><tbody>",
+      paste(vapply(body[startsWith(body, "|")], row, "", tag = "td"), collapse = ""), "</tbody></table>")
+  }
+
   package_html <- function(x) {
     ns <- function(package, name) getExportedValue(package, name)
     if (inherits(x, "gtsummary")) x <- ns("gtsummary", "as_gt")(x)
@@ -611,6 +634,7 @@ local({
     if (inherits(x, "tinytable")) return(ns("tinytable", "save_tt")(x, output = "html"))
     if (inherits(x, "flextable")) return(as.character(ns("officer", "to_html")(x)))
     if (inherits(x, "huxtable")) return(ns("huxtable", "to_html")(x))
+    if (inherits(x, "knitr_kable") && identical(attr(x, "format"), "pipe")) return(pipe_html(as.character(x)))
     if (inherits(x, c("kableExtra", "knitr_kable", "htmlTable"))) {
       html <- paste(as.character(x), collapse = "\n")
       if (grepl("<table", html, fixed = TRUE)) return(html)
@@ -647,7 +671,9 @@ local({
     html <- gsub("(?i)<br\\s*/?>", "\u2028", html, perl = TRUE)
     for (i in 0:9) html <- gsub(sprintf("<sup>%d</sup>", i), SUPER[i + 1], html, fixed = TRUE)
     doc <- xml2::read_html(html, encoding = "UTF-8")
-    found <- xml2::xml_find_all(doc, "//table[not(ancestor::table)]")
+    # Tables side by side, kable(list(a, b)), come in the cells of another one.
+    found <- xml2::xml_find_all(doc, "//table[contains(@class, 'kable_wrapper')]//table")
+    if (!length(found)) found <- xml2::xml_find_all(doc, "//table[not(ancestor::table)]")
     if (!length(found)) return(NULL)
     structure(lapply(found, html_table), several = TRUE)
   }
@@ -781,10 +807,40 @@ local({
     if (!isTRUE(getOption("substance.tables")) || is.null(x) || is.function(x)) return(FALSE)
     if (is.null(dim(x)) && !is.object(x)) return(FALSE)
     if (sink.number() > getOption("substance.sinks", 0L)) return(FALSE)
+    # Printing one runs it here, and R would wait for it forever.
+    if (inherits(x, "shiny.appobj")) {
+      message("This is a Shiny app. It runs in a block of its own: type /app.")
+      return(TRUE)
+    }
     # Any trouble: print it the way R does.
+    # A plotly chart, or a ggplot that is to be one (src/lib/rCharts.ts).
+    if (is.function(chart <- getOption("substance.chart")) && chart(x)) return(TRUE)
+    # A widget: a table to sort and search, a map (src/lib/rWidgets.ts). The
+    # rows of a table follow it, for where nothing can move and for the AI.
+    if (is.function(widget <- getOption("substance.widget")) && widget(x)) {
+      tryCatch({
+        rows <- getOption("substance.rows")(x)
+        made <- if (!is.null(rows)) make(rows)
+        several <- isTRUE(attr(made, "several"))
+        for (one in if (several) Filter(Negate(is.null), made) else list(made))
+          if (!is.null(one)) emit(c(one, list(live = TRUE)))
+      }, error = function(e) if (isTRUE(getOption("substance.debug"))) message("rows: ", conditionMessage(e)))
+      return(TRUE)
+    }
     tryCatch({
       made <- make(x, ...)
-      if (is.null(made)) FALSE
+      if (is.null(made)) {
+        # R would open it in a browser, which isn't here. A widget that
+        # couldn't be shown has said why: a table still shows its rows.
+        lost <- inherits(x, "htmlwidget")
+        if (lost) {
+          rows <- tryCatch(getOption("substance.rows")(x), error = function(e) NULL)
+          still <- if (!is.null(rows)) make(rows)
+          if (!is.null(still) && !isTRUE(attr(still, "several"))) emit(still)
+          else if (!is.function(widget)) message("Substance can't show this widget (", class(x)[1], ").")
+        }
+        lost
+      }
       else if (isTRUE(attr(made, "several"))) {
         made <- Filter(Negate(is.null), made)
         length(made) > 0 && all(vapply(made, emit, NA))
@@ -818,16 +874,475 @@ local({
     assign(name, value, envir = env)
     lockBinding(name, env)
   }
-  hook <- function(event, then) setHook(event, function(...) tryCatch(then(), error = function(e) NULL))
-  hook(packageEvent("Matrix", "attach"), function() {
+  # One that is there already gets it now: the AI analyst shares this session,
+  # and may have attached Matrix before the document set up its tables.
+  hook <- function(event, there, then) {
+    safely <- function(...) tryCatch(then(), error = function(e) NULL)
+    setHook(event, safely)
+    if (there) safely()
+  }
+  hook(packageEvent("Matrix", "attach"), "package:Matrix" %in% search(), function() {
     theirs <- getExportedValue("Matrix", "print")
     replace("print", as.environment("package:Matrix"), function(x, ...) if (isS4(x)) theirs(x, ...) else base::print(x, ...))
   })
-  hook(packageEvent("lme4", "onLoad"), function() {
+  hook(packageEvent("lme4", "onLoad"), "lme4" %in% loadedNamespaces(), function() {
     ns <- asNamespace("lme4")
     theirs <- get("print.merMod", envir = ns)
-    replace("print.merMod", ns, function(x, ...) if (getOption("substance.print")(x, ...)) invisible(x) else theirs(x, ...))
+    # Every tab sets up tables: once is enough.
+    if (isTRUE(attr(theirs, "substance"))) return()
+    replace("print.merMod", ns, structure(function(x, ...)
+      if (getOption("substance.print")(x, ...)) invisible(x) else theirs(x, ...), substance = TRUE))
   })
 }, envir = new.env(parent = baseenv()))
+local({
+  MARK <- "\034"
+  MAX <- 6000000
+  "%||%" <- function(x, y) if (is.null(x)) y else x
+
+  # Plain ASCII, so that no locale can change it on the way.
+  ascii <- function(s) {
+    s <- enc2utf8(s)
+    if (!grepl("[^\\x01-\\x7f]", s, perl = TRUE)) return(s)
+    codes <- utf8ToInt(s)
+    odd <- which(codes > 127)
+    parts <- vapply(codes[odd], function(k) {
+      if (k > 0xFFFF) {
+        k <- k - 0x10000
+        sprintf("\\u%04x\\u%04x", as.integer(0xD800 + k %/% 1024), as.integer(0xDC00 + k %% 1024))
+      } else sprintf("\\u%04x", as.integer(k))
+    }, "")
+    # The text between them, in as few pieces as there are odd characters.
+    from <- c(1L, odd + 1L); to <- c(odd - 1L, length(codes))
+    plain <- vapply(seq_along(from), function(i)
+      if (from[i] > to[i]) "" else intToUtf8(codes[from[i]:to[i]]), "")
+    paste0(c(rbind(plain, c(parts, ""))), collapse = "")
+  }
+  json <- function(x) ascii(as.character(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null")))
+
+  # --- The widget as one page ---------------------------------------------------
+
+  read <- function(file) {
+    size <- file.info(file)$size
+    if (is.na(size)) return(NULL)
+    text <- readChar(file, size, useBytes = TRUE)
+    Encoding(text) <- "UTF-8"
+    text
+  }
+  TYPES <- c(png = "image/png", gif = "image/gif", jpg = "image/jpeg", jpeg = "image/jpeg",
+    svg = "image/svg+xml", woff = "font/woff", woff2 = "font/woff2", ttf = "font/ttf")
+  # What a stylesheet points at (a marker's picture, an icon font) goes inside it.
+  with_files <- function(css, dir) {
+    found <- gregexpr("url\\(\\s*['\"]?[^)'\"]+['\"]?\\s*\\)", css, perl = TRUE)
+    urls <- regmatches(css, found)[[1]]
+    if (!length(urls)) return(css)
+    regmatches(css, found)[[1]] <- vapply(urls, function(url) {
+      path <- sub("^url\\(\\s*['\"]?", "", sub("['\"]?\\s*\\)$", "", url))
+      if (grepl("^(data:|https?:|//|#)", path)) return(url)
+      file <- file.path(dir, sub("[?#].*$", "", path))
+      type <- TYPES[tolower(tools::file_ext(file))]
+      size <- file.info(file)$size
+      # A font is large, and the page has its own.
+      if (is.na(type) || is.na(size) || size > 200000 || startsWith(type, "font/")) return("url(data:,)")
+      paste0("url(data:", type, ";base64,", jsonlite::base64_enc(readBin(file, "raw", size)), ")")
+    }, "", USE.NAMES = FALSE)
+    css
+  }
+  files_of <- function(x) vapply(as.list(x), function(one) if (is.list(one)) one$src %||% "" else as.character(one), "")
+  part <- function(dep) {
+    # ggiraph brings fonts of several megabytes: the frame gets the page's.
+    if (grepl("^liberation-", dep$name)) return("")
+    dir <- dep$src$file
+    if (!is.null(dir) && !is.null(dep$package)) dir <- system.file(dir, package = dep$package)
+    out <- character()
+    if (!is.null(dir) && nzchar(dir)) {
+      for (name in files_of(dep$stylesheet)) {
+        css <- read(file.path(dir, name))
+        if (!is.null(css)) out <- c(out, paste0("<style>", with_files(css, dirname(file.path(dir, name))), "</style>"))
+      }
+      for (name in files_of(dep$script)) {
+        js <- read(file.path(dir, name))
+        if (!is.null(js)) out <- c(out, paste0("<script>", gsub("</(script)", "<\\\\/\\1", js, ignore.case = TRUE), "</script>"))
+      }
+    } else if (!is.null(dep$src$href) && grepl("^https://", dep$src$href)) {
+      for (name in files_of(dep$stylesheet)) out <- c(out, sprintf("<link rel=\"stylesheet\" href=\"%s/%s\">", dep$src$href, name))
+      for (name in files_of(dep$script)) out <- c(out, sprintf("<script src=\"%s/%s\"></script>", dep$src$href, name))
+    }
+    paste(c(out, if (is.character(dep$head)) dep$head), collapse = "\n")
+  }
+  page <- function(x) {
+    made <- htmltools::renderTags(htmltools::as.tags(x, standalone = TRUE))
+    deps <- htmltools::resolveDependencies(made$dependencies)
+    paste0("<!doctype html><html><head><meta charset=\"utf-8\">",
+      "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
+      paste(vapply(deps, part, ""), collapse = "\n"), made$head,
+      "</head><body>", made$html, "</body></html>")
+  }
+
+  # --- What it is ---------------------------------------------------------------
+
+  interactive_gt <- function(x) {
+    if (!inherits(x, "gt_tbl")) return(FALSE)
+    options <- x[["_options"]]
+    isTRUE(tryCatch(options$value[options$parameter == "ihtml_active"][[1]], error = function(e) FALSE))
+  }
+  KINDS <- c(datatables = "table", reactable = "table", leaflet = "map", mapview = "map",
+    maplibregl = "map", mapboxgl = "map", girafe = "plot")
+  kind_of <- function(x) if (inherits(x, "gt_tbl")) "table" else unname(KINDS[class(x)[1]]) %||% NA
+
+  # The rows behind a table, for where nothing can move and for the AI.
+  rows_of <- function(x) tryCatch({
+    if (inherits(x, "gt_tbl")) {
+      options <- x[["_options"]]
+      options$value[options$parameter == "ihtml_active"] <- list(FALSE)
+      x[["_options"]] <- options
+      return(x)
+    }
+    if (inherits(x, "datatables")) {
+      data <- x$x$data
+      if (!is.data.frame(data)) return(NULL)
+      # Its headings are in the table's own HTML.
+      found <- regmatches(x$x$container, gregexpr("<th[^>]*>[^<]*</th>", x$x$container))[[1]]
+      heads <- trimws(gsub("<[^>]+>", "", found))
+      if (length(heads) == ncol(data)) names(data) <- heads
+      if (ncol(data) > 1 && identical(names(data)[1], "")) names(data)[1] <- " "
+      return(data)
+    }
+    if (inherits(x, "reactable")) {
+      props <- x$x$tag$attribs
+      data <- as.data.frame(jsonlite::fromJSON(as.character(props$data)), check.names = FALSE, stringsAsFactors = FALSE)
+      ids <- vapply(props$columns, function(col) col$id %||% "", "")
+      names <- vapply(props$columns, function(col) as.character(col$name %||% col$id %||% "")[1], "")
+      shown <- !vapply(props$columns, function(col) isFALSE(col$show), NA) & ids %in% names(data)
+      data <- data[ids[shown]]
+      names(data) <- names[shown]
+      return(data)
+    }
+    NULL
+  }, error = function(e) NULL)
+
+  # Its size on the page, in CSS pixels.
+  pixels <- function(value, usual) {
+    n <- suppressWarnings(as.numeric(sub("px$", "", as.character(value %||% ""))))
+    if (length(n) == 1 && is.finite(n) && n >= 50) min(n, 2000) else usual
+  }
+
+  options(substance.rows = rows_of)
+  options(substance.widget = function(x, extra = NULL) {
+    table <- interactive_gt(x)
+    if (!table && !inherits(x, "htmlwidget")) return(FALSE)
+    name <- if (table) "gt" else class(x)[1]
+    too_much <- function(bytes) {
+      message("This ", name, " widget holds too much data to show (", format(bytes / 1e6, digits = 2),
+        " MB). Summarise or sample the data first, for example with count() or slice_sample().")
+      FALSE
+    }
+    # Before the page is made: R in the browser has little memory, and making
+    # a page of this size can stop it.
+    held <- as.numeric(utils::object.size(if (table) x[["_data"]] else x$x))
+    if (held > MAX) return(too_much(held))
+    html <- tryCatch(page(x), error = function(e) {
+      message("This ", name, " widget can't be shown: ", conditionMessage(e))
+      NULL
+    })
+    if (is.null(html)) return(FALSE)
+    if (nchar(html, "bytes") > MAX) return(too_much(nchar(html, "bytes")))
+    kind <- kind_of(x)
+    line <- json(c(list(widget = c(list(
+      html = html, kind = if (is.na(kind)) "other" else kind, name = name,
+      height = pixels(if (table) NULL else x$height, if (identical(kind, "map")) 400 else 0)
+    ), extra))))
+    if (nchar(line) > MAX) return(too_much(nchar(line)))
+    cat(MARK, line, "\n", sep = "")
+    TRUE
+  })
+
+  # --- ggplot2 with ggiraph -----------------------------------------------------
+
+  # Geoms that draw one shape for many rows: they say which group it is.
+  SHAPES <- c("GeomLine", "GeomPath", "GeomStep", "GeomArea", "GeomRibbon", "GeomSmooth",
+    "GeomDensity", "GeomPolygon", "GeomViolin")
+  GROUPS <- c("colour", "fill", "linetype", "shape", "group")
+  MAX_ROWS <- 40000
+  SKIP <- c("tooltip", "data_id", "onclick", "label", "hover_css", "tooltip_fill")
+
+  shown <- function(x) {
+    if (is.numeric(x)) {
+      out <- ifelse(is.na(x), "NA", ifelse(x == round(x) & abs(x) < 1e15,
+        formatC(x, format = "f", digits = 0, big.mark = ","), formatC(signif(x, 4), format = "fg", big.mark = ",")))
+      trimws(out)
+    } else as.character(x)
+  }
+  # "name: value" for each of these, one to a line.
+  lines_of <- function(labels, values) {
+    parts <- Map(function(label, value) paste0(label, ": ", shown(value)), labels, values)
+    do.call(paste, c(parts, sep = "\n"))
+  }
+
+  # What a layer is told to show: NULL when it has nothing to say.
+  told <- function(layer, plot) {
+    mapping <- c(if (!isFALSE(layer$inherit.aes)) unclass(plot$mapping), unclass(layer$mapping))
+    mapping <- mapping[!duplicated(names(mapping), fromLast = TRUE)]
+    mapping <- mapping[setdiff(names(mapping), SKIP)]
+    # Only what is read from the data: not after_stat(), not a fixed value.
+    plain <- vapply(mapping, function(q) {
+      expr <- rlang::quo_get_expr(q)
+      !rlang::quo_is_null(q) && length(all.vars(expr)) > 0 &&
+        !any(c("after_stat", "after_scale", "stage", "stat") %in% all.names(expr))
+    }, NA)
+    mapping <- mapping[plain]
+    stat <- class(layer$stat)[1]
+    geom <- class(layer$geom)[1]
+    labels <- function(m) vapply(names(m), function(name) {
+      text <- rlang::as_label(m[[name]])
+      plot$labels[[name]] %||% text
+    }, "")
+    if (stat == "StatIdentity" || stat == "StatUnique" || stat == "StatSf") {
+      if (geom %in% SHAPES) mapping <- mapping[intersect(names(mapping), GROUPS)]
+      if (!length(mapping)) return(NULL)
+      values <- unname(mapping)
+      tip <- rlang::quo(lines_of(!!unname(labels(mapping)), list(!!!values)))
+      id <- if (geom %in% SHAPES) rlang::quo(paste(!!!values)) else rlang::quo(seq_along(!!values[[1]]))
+      return(list(tooltip = tip, data_id = id))
+    }
+    # Counted or summarised: the numbers the stat made, with the groups' names.
+    groups <- mapping[intersect(names(mapping), GROUPS)]
+    named <- rlang::syms(names(groups))
+    made <- switch(stat,
+      StatCount = list(c("count"), "count"),
+      StatBin = list(c("from", "to", "count"), c("xmin", "xmax", "count")),
+      StatSum = list(c("count"), "n"),
+      StatBoxplot = list(c("highest", "upper quartile", "median", "lower quartile", "lowest"),
+        c("ymax", "upper", "middle", "lower", "ymin")),
+      NULL)
+    if (is.null(made)) return(NULL)
+    values <- c(named, rlang::syms(made[[2]]))
+    tip <- rlang::expr(after_stat(lines_of(!!c(unname(labels(groups)), made[[1]]), list(!!!values))))
+    id <- rlang::expr(after_stat(seq_along(!!rlang::sym(made[[2]][1]))))
+    env <- environment()
+    list(tooltip = rlang::new_quosure(tip, env), data_id = rlang::new_quosure(id, env))
+  }
+
+  with_ggiraph <- function(plot) {
+    space <- asNamespace("ggiraph")
+    ipar <- get("IPAR_NAMES", envir = space)
+    done <- 0L
+    # Every row becomes a shape of its own in the page.
+    rows <- sum(vapply(c(list(plot$data), lapply(plot$layers, function(layer) layer$data)),
+      function(data) if (is.data.frame(data)) nrow(data) else 0L, 0))
+    if (rows > MAX_ROWS) return(NULL)
+    plot$layers <- lapply(plot$layers, function(layer) {
+      name <- class(layer$geom)[1]
+      # The author's own interactive layers stay as they are.
+      if (startsWith(name, "GeomInteractive")) {
+        done <<- done + 1L
+        return(layer)
+      }
+      geom <- get0(sub("^Geom", "GeomInteractive", name), envir = space, inherits = FALSE)
+      if (!inherits(geom, "Geom")) return(layer)
+      extra <- tryCatch(told(layer, plot), error = function(e) NULL)
+      if (is.null(extra)) return(layer)
+      mapping <- c(unclass(layer$mapping), extra)
+      class(mapping) <- "uneval"
+      # ggproto() looks its parent up later, so it needs a name of its own.
+      parent <- geom
+      own <- ggplot2::ggproto(NULL, parent)
+      lacking <- setdiff(ipar, names(own$default_aes))
+      if (length(lacking)) {
+        defaults <- c(unclass(own$default_aes), stats::setNames(vector("list", length(lacking)), lacking))
+        class(defaults) <- "uneval"
+        own$default_aes <- defaults
+      }
+      done <<- done + 1L
+      before <- layer
+      ggplot2::ggproto(NULL, before, geom = own, mapping = mapping,
+        geom_params = c(layer$geom_params, list(.ipar = ipar)))
+    })
+    if (done) plot else NULL
+  }
+
+  # The plot's fonts by names ggiraph has: it measures text with its own.
+  plain_fonts <- function(plot) {
+    family <- function(name) if (grepl("serif", name) && !grepl("sans", name)) "serif" else "sans"
+    theme <- ggplot2::theme_get() + plot$theme
+    for (name in names(theme)) {
+      part <- theme[[name]]
+      if (inherits(part, "element_text") && length(part$family) == 1 && nzchar(part$family))
+        theme[[name]]$family <- family(part$family)
+    }
+    plot + theme
+  }
+
+  options(substance.ggiraph = function(plot, size = NULL) {
+    if (!requireNamespace("ggiraph", quietly = TRUE)) return(FALSE)
+    # girafe() prints the plot, which would bring it here again.
+    old <- options(substance.interactive = FALSE)
+    on.exit(options(old))
+    made <- tryCatch({
+      live <- with_ggiraph(plot)
+      if (is.null(live)) NULL else {
+        if (length(size) != 2 || any(!is.finite(size)) || any(size < 1)) size <- c(10, 20 / 3)
+        ggiraph::girafe(ggobj = plain_fonts(live), width_svg = size[1], height_svg = size[2],
+          options = list(
+            ggiraph::opts_sizing(rescale = TRUE, width = 1),
+            ggiraph::opts_tooltip(css = "", opacity = 1, offx = 12, offy = 12, delay_mouseover = 80, delay_mouseout = 120),
+            ggiraph::opts_hover(css = "stroke-width:1.5px;"),
+            ggiraph::opts_hover_inv(css = "opacity:0.3;"),
+            ggiraph::opts_selection(type = "none"),
+            ggiraph::opts_toolbar(saveaspng = FALSE, hidden = c("selection", "zoom", "misc"))
+          ))
+      }
+    }, error = function(e) {
+      if (isTRUE(getOption("substance.debug"))) message("ggiraph: ", conditionMessage(e))
+      NULL
+    })
+    if (is.null(made)) return(FALSE)
+    getOption("substance.widget")(made, list(svg = made$x$html, ratio = made$x$ratio))
+  })
+})
+local({
+  MARK <- "\034"
+  MAX <- 3000000
+
+  # Plain ASCII, so that no locale can change it on the way.
+  ascii <- function(s) {
+    s <- enc2utf8(s)
+    odd <- unique(regmatches(s, gregexpr("[^\\x01-\\x7f]", s, perl = TRUE))[[1]])
+    for (one in odd) {
+      k <- utf8ToInt(one)
+      code <- if (k > 0xFFFF) {
+        k <- k - 0x10000
+        sprintf("\\u%04x\\u%04x", as.integer(0xD800 + k %/% 1024), as.integer(0xDC00 + k %% 1024))
+      } else sprintf("\\u%04x", as.integer(k))
+      s <- gsub(one, code, s, fixed = TRUE)
+    }
+    s
+  }
+
+  # plotly's own settings, but for the digits: 17 of them make 0.3 long.
+  json <- function(x) ascii(as.character(jsonlite::toJSON(x, digits = I(14), auto_unbox = TRUE,
+    force = TRUE, null = "null", na = "null", time_format = "%Y-%m-%d %H:%M:%OS6")))
+
+  # The document's colours, for a chart that doesn't bring its own.
+  coloured <- function(x) {
+    palette <- getOption("substance.palette")
+    if (!length(palette)) return(x)
+    x$x$layoutAttrs <- c(list(list(colorway = palette)), x$x$layoutAttrs)
+    for (i in seq_along(x$x$attrs)) {
+      trace <- x$x$attrs[[i]]
+      if (is.null(trace$color) || !is.null(trace$colors)) next
+      by <- trace$color
+      if (inherits(by, "formula")) by <- tryCatch(
+        eval(by[[2]], as.list(plotly::plotly_data(x, names(x$x$attrs)[i])), environment(by)),
+        error = function(e) NULL)
+      if (is.numeric(by)) x$x$attrs[[i]]$colors <- getOption("substance.steps")
+      else if (!is.null(by) && length(unique(by)) <= length(palette))
+        x$x$attrs[[i]]$colors <- palette[seq_along(unique(by))]
+    }
+    x
+  }
+
+  # ggplot2 takes the document's colours from its theme, which ggplotly()
+  # skips: for each layer, what isn't mapped or set, and then the scales.
+  from_theme <- function(plot) {
+    theme <- ggplot2::complete_theme(plot$theme)
+    # Plots are drawn at 72 points to the inch, and plotly counts 96.
+    plot <- plot + ggplot2::theme(text = ggplot2::element_text(size = 0.75 * theme$text$size))
+    plot$layers <- lapply(plot$layers, function(layer) {
+      own <- c(names(layer$mapping), if (!isFALSE(layer$inherit.aes)) names(plot$mapping),
+        names(layer$aes_params), names(layer$stat$default_aes))
+      drawn <- layer$geom$use_defaults(data.frame(PANEL = 1L), theme = theme)
+      add <- setdiff(intersect(c("colour", "fill"), names(drawn)), own)
+      add <- add[!vapply(add, function(k) is.null(drawn[[k]]) || anyNA(drawn[[k]]), NA)]
+      if (length(add)) ggplot2::ggproto(NULL, layer, aes_params = c(layer$aes_params, as.list(drawn[add]))) else layer
+    })
+    plot
+  }
+  as_plotly <- function(plot, draw = plotly::ggplotly) {
+    plot <- tryCatch(from_theme(plot), error = function(e) plot)
+    palette <- getOption("substance.palette"); ramp <- getOption("substance.sequential")
+    steps <- getOption("substance.steps")
+    if (length(palette)) {
+      old <- options(ggplot2.discrete.colour = palette, ggplot2.discrete.fill = palette,
+        ggplot2.continuous.colour = function(...) ggplot2::scale_colour_gradientn(..., colours = steps),
+        ggplot2.continuous.fill = function(...) ggplot2::scale_fill_gradientn(..., colours = ramp))
+      on.exit(options(old))
+    }
+    out <- draw(plot)
+    # ggplotly() leaves the subtitle out.
+    subtitle <- plot$labels$subtitle
+    if (is.character(subtitle) && length(subtitle) == 1 && nzchar(subtitle)) {
+      small <- paste0("<span style=\"font-size: 80%\">", gsub("\n", "<br>", subtitle, fixed = TRUE), "</span>")
+      out$x$layout$title$text <- paste(c(out$x$layout$title$text, small), collapse = "<br>")
+    }
+    out
+  }
+
+  chart_line <- function(x) {
+    # It explains its choice of trace at every chart.
+    built <- suppressMessages(plotly::plotly_build(coloured(x))$x)
+    parts <- built[c("data", "layout", "frames")]
+    parts$data <- unname(parts$data)
+    json(parts[!vapply(parts, is.null, NA)])
+  }
+
+  # plotly measures text on a plotting device. One of its own keeps the
+  # block's device, and its count of plots, as they were.
+  aside <- function(code) {
+    before <- grDevices::dev.cur()
+    hooks <- list(plot.new = getHook("plot.new"), grid.newpage = getHook("grid.newpage"))
+    for (name in names(hooks)) setHook(name, NULL, "replace")
+    grDevices::pdf(NULL)
+    own <- grDevices::dev.cur()
+    on.exit({
+      if (own %in% grDevices::dev.list()) grDevices::dev.off(own)
+      if (before > 1 && before %in% grDevices::dev.list()) grDevices::dev.set(before)
+      for (name in names(hooks)) setHook(name, hooks[[name]], "replace")
+    })
+    force(code)
+  }
+
+  # plotly for R, also in the browser, where a package is fetched when asked for.
+  has_plotly <- function() {
+    if (requireNamespace("plotly", quietly = TRUE)) return(TRUE)
+    if (!nzchar(system.file(package = "webr"))) return(FALSE)
+    tryCatch({
+      getExportedValue("webr", "install")("plotly", quiet = TRUE)
+      requireNamespace("plotly", quietly = TRUE)
+    }, error = function(e) FALSE)
+  }
+
+  options(substance.chart = function(x) {
+    from_ggplot <- inherits(x, "ggplot")
+    if (from_ggplot) {
+      if (!isTRUE(getOption("substance.interactive"))) return(FALSE)
+      # ggiraph first: it keeps the plot as ggplot2 draws it. plotly takes
+      # the plots that ggiraph has nothing to point at in.
+      if (is.function(live <- getOption("substance.ggiraph"))) {
+        size <- if (grDevices::dev.cur() > 1) grDevices::dev.size("in")
+        if (aside(live(x, size))) return(TRUE)
+      }
+      if (!has_plotly()) {
+        message("This plot isn't interactive yet: the ggiraph and plotly packages aren't installed.")
+        return(FALSE)
+      }
+    } else if (!inherits(x, c("plotly", "plotly_subplot"))) return(FALSE)
+    line <- tryCatch(
+      aside(chart_line(if (from_ggplot) as_plotly(x) else x)),
+      error = function(e) {
+        if (!from_ggplot) stop(e)
+        message("This plot can't be made interactive: ", conditionMessage(e))
+        NULL
+      }
+    )
+    if (is.null(line)) return(FALSE)
+    if (nchar(line) > MAX) {
+      message("This chart holds too much data to be interactive (", format(nchar(line) / 1e6, digits = 2),
+        " MB). Summarise or sample the data first, for example with count() or slice_sample().")
+      return(!from_ggplot)
+    }
+    cat(MARK, line, "\n", sep = "")
+    TRUE
+  })
+})
 options(substance.sinks = 1L, substance.tables = TRUE)
 invisible(NULL)

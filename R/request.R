@@ -71,7 +71,7 @@ upload <- function(paths, token) {
   }
   requests <- lapply(paths, function(path) {
     req <- httr2::req_auth_bearer_token(request_to("/r/upload"), token)
-    type <- image_type(path)
+    type <- if (endsWith(path, WIDGET_FILE)) WIDGET_TYPE else image_type(path)
     req <- httr2::req_body_file(req, path, type = if (is.null(type)) "application/octet-stream" else type)
     req <- httr2::req_error(req, body = said)
     httr2::req_retry(req, max_tries = 3, retry_on_failure = TRUE)

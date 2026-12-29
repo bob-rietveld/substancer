@@ -71,3 +71,25 @@ test_that("a file with Windows line ends runs the same", {
   got <- run_file(file.path(dir, "x.qmd"), source, file.path(dir, "out"))
   expect_equal(got$chunks[[1]]$output, "[1] 2")
 })
+
+test_that("widgets become files, in their place among the plots", {
+  skip_on_cran()
+  skip_if_not_installed("DT")
+  got <- run(c(
+    "```{r, fig.width=14}", "plot(1)", "DT::datatable(data.frame(a = 1:2, b = c('x', 'y')))", "print('after')", "```",
+    "```{r}", "htmltools::tagList(lapply(1:2, function(i) DT::datatable(data.frame(i))))", "htmltools::tags$b('bold')", "```"
+  ))
+  one <- got$chunks[[1]]
+  expect_match(one$plots, "(svg|widget\\.json)$")
+  sent <- jsonlite::fromJSON(read_text(one$plots[[2]]), simplifyVector = FALSE)
+  expect_equal(sent$width, 1440)
+  expect_equal(sent$chart$widget$kind, "table")
+  expect_length(sent$rows[[1]]$rows, 2)
+  expect_no_match(one$output, "\034")
+  expect_match(one$output, "after")
+  expect_length(got$chunks[[2]]$plots, 2)
+  expect_match(got$skipped, "HTML that R code makes")
+  # The same each time, or a control would seem to change it.
+  again <- run(c("```{r}", "DT::datatable(data.frame(i = 1))", "```", "```{r}", "DT::datatable(data.frame(i = 1))", "```"))
+  expect_equal(read_text(again$chunks[[1]]$plots), read_text(again$chunks[[2]]$plots))
+})

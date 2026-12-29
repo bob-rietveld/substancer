@@ -91,7 +91,7 @@ PROGRESS <- "substancer-progress:"
 # Knits the text. `step(kind, code, options)` hears of each R chunk and each value
 # in the text before it runs, and says whether it should.
 knit_steps <- function(text, step, plots) {
-  results <- new_results()
+  results <- new_results(plots)
   knitr::opts_chunk$set(render = function(x, ...) results$show(x))
   # knitr calls the hook of an option for every chunk that has it, just before the
   # chunk runs. Every chunk has `eval`.
@@ -107,6 +107,8 @@ knit_steps <- function(text, step, plots) {
     options$comment <- NA
     options$collapse <- FALSE
     options$fig.path <- plots
+    # As in a document: a ggplot becomes one to point at.
+    options(substance.interactive = isTRUE(options$interactive))
     if (!is_r) {
       # Other languages are shown, not run, and need nothing installed.
       nothing <- list(function(options) "")
@@ -144,11 +146,21 @@ STDERR <- "! "
 # A drawing with very many points is smaller as pixels.
 MAX_SVG <- 1e6
 
-new_results <- function() {
+# Starts the lines of output that hold a plotly chart or widget, and a table
+# (inst/tables.R).
+CHART_LINE <- "\034"
+TABLE_LINE <- "\035"
+
+is_list_of_tags <- function(x) inherits(x, "shiny.tag.list") || identical(class(x), "list")
+
+# `path` starts the names of the files that it writes.
+new_results <- function(path) {
   chunks <- list()
   values <- list()
   skipped <- character()
   label <- NULL
+  size <- c(720, 480)
+  widgets <- 0
 
   change <- function(name, value) {
     n <- length(chunks)
@@ -160,9 +172,47 @@ new_results <- function() {
   }
   skip <- function(what) skipped <<- unique(c(skipped, what))
 
+  # Takes the charts and widgets out of the output. Each goes in a file, which is a
+  # plot of the chunk: Substance makes the picture that shows until it is drawn.
+  take_widgets <- function(text) {
+    if (!grepl(CHART_LINE, text, fixed = TRUE)) return(text)
+    lines <- strsplit(text, "\n", fixed = TRUE)[[1]]
+    is_chart <- startsWith(lines, CHART_LINE)
+    for (at in which(is_chart)) {
+      # The rows of a widget's table come right after it, and stay in the output.
+      rows <- character()
+      while (at < length(lines) && startsWith(lines[[at + 1]], TABLE_LINE)) {
+        at <- at + 1
+        rows <- c(rows, substring(lines[[at]], 2))
+      }
+      widgets <<- widgets + 1
+      file <- paste0(path, "widget-", widgets, WIDGET_FILE)
+      dir.create(dirname(file), recursive = TRUE, showWarnings = FALSE)
+      chart <- lines[[at - length(rows)]]
+      write_utf8(sprintf(
+        '{"width":%d,"height":%d,"rows":[%s],"chart":%s}',
+        as.integer(size[[1]]), as.integer(size[[2]]), paste(rows, collapse = ","), substring(chart, 2)
+      ), file)
+      change("plots", normalizePath(file))
+    }
+    paste(lines[!is_chart], collapse = "\n")
+  }
+  # Widgets that are together in a list, as code with a loop has them.
+  has_widget <- function(x) {
+    inherits(x, "htmlwidget") || (is_list_of_tags(x) && any(vapply(x, has_widget, NA)))
+  }
+  show_all <- function(x) {
+    if (inherits(x, "htmlwidget")) print(x)
+    else if (is_list_of_tags(x) && has_widget(x)) for (one in x) show_all(one)
+    else if (length(x)) skip(sprintf("HTML that R code makes is left out (in the chunk %s).", label))
+  }
+
   list(
     start = function(options) {
       label <<- options$label
+      # In CSS pixels, of which a plot of 7 inches is 720.
+      inches <- suppressWarnings(as.numeric(c(options$fig.width, options$fig.height)))
+      size <<- if (length(inches) == 2 && all(is.finite(inches))) round(inches * 720 / 7) else c(720, 480)
       if (!identical(tolower(options$engine), "r") || isFALSE(options$eval)) return()
       chunks[[length(chunks) + 1]] <<- list(
         code = paste(options$code, collapse = "\n"),
@@ -170,11 +220,15 @@ new_results <- function() {
       )
     },
     show = function(x) {
-      if (inherits(x, c("htmlwidget", "shiny.tag", "shiny.tag.list"))) {
-        skip(sprintf("Interactive widgets are left out (in the chunk %s).", label))
-      } else print(x)
+      # The same names in the page of a widget each time, so that the same result is.
+      if (isNamespaceLoaded("htmlwidgets")) getExportedValue("htmlwidgets", "setWidgetIdSeed")(1)
+      if (inherits(x, c("shiny.tag", "shiny.tag.list"))) show_all(x) else print(x)
     },
-    output = function(x) change("output", sub("\n$", "", x)),
+    output = function(x) {
+      text <- sub("\n$", "", x)
+      rest <- take_widgets(text)
+      if (nzchar(rest) || !nzchar(text)) change("output", rest)
+    },
     message = say,
     error = function(x) {
       # "Error in f():\n! message", as evaluate has it, on one line.
