@@ -14,7 +14,7 @@ pak::pak("bob-rietveld/substancer")
 ## Sign In
 
 ```r
-# sign in
+# sign in it opens an authentication window
 sign_in()
 ```
 
