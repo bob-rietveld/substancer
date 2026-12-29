@@ -53,6 +53,9 @@ collect <- function(source, dir, out, controls = list(), all = FALSE) {
   # Makes data frames, models and tables print as a line of JSON.
   eval(parse(system.file("tables.R", package = "substancer"), encoding = "UTF-8"), global)
   options(substance.sinks = sinks_of_knitr(), substance.tables = TRUE)
+  # Plots and charts in Substance's standard design, whose colours it swaps for those
+  # of the site. Without what it needs, such as a recent ggplot2, they keep R's.
+  try(eval(parse(system.file("style.R", package = "substancer"), encoding = "UTF-8"), global), silent = TRUE)
 
   knitr::opts_knit$set(root.dir = dir)
   svg_only <- !capabilities("png")
@@ -109,6 +112,11 @@ knit_steps <- function(text, step, plots) {
     options$fig.path <- plots
     # As in a document: a ggplot becomes one to point at.
     options(substance.interactive = isTRUE(options$interactive))
+    if (is_r) fit_plots(options)
+    # Also around what R draws without ggplot2, unless the chunk has a colour for that.
+    if (!any(c("bg", options$dev) %in% names(options$dev.args))) {
+      options$dev.args <- c(list(bg = getOption("substancer.paper", "white")), options$dev.args)
+    }
     if (!is_r) {
       # Other languages are shown, not run, and need nothing installed.
       nothing <- list(function(options) "")
@@ -138,6 +146,39 @@ knit_steps <- function(text, step, plots) {
     error = function(e) stop(results$where(), conditionMessage(e), call. = FALSE)
   )
   results$all()
+}
+
+# A plot that is drawn wider than the page is shown smaller: its text and lines make
+# up for that, as in Substance. An interactive one is laid out for the page.
+fit_plots <- function(options) {
+  width <- suppressWarnings(as.numeric(options$fig.width))
+  zoom <- if (length(width) == 1 && is.finite(width) && !isTRUE(options$interactive)) max(1, width / 7) else 1
+  fit <- getOption("substance.plot.zoom")
+  if (!is.function(fit) || identical(zoom, getOption("substancer.zoom", 1))) return(invisible())
+  options(substancer.zoom = zoom)
+  try(fit(zoom), silent = TRUE)
+}
+
+# Notes in the file of a plot which design it is in, so that Substance can show it in
+# that of the site (inst/style.R). Its fonts are those of this computer: a reader's
+# may not have them, and takes one of the same kind.
+mark_plot <- function(file) {
+  svg <- readChar(file, file.size(file), useBytes = TRUE)
+  mark <- getOption("substancer.mark")
+  at <- regexpr("<svg\\b[^>]*>", svg, useBytes = TRUE)
+  if (is.null(mark) || at < 0) return(invisible())
+  end <- at + attr(at, "match.length") - 1
+  bytes <- charToRaw(svg)
+  svg <- rawToChar(c(bytes[seq_len(end)], charToRaw(mark), bytes[-seq_len(end)]))
+  fonts <- unique(regmatches(svg, gregexpr("font-family: \"[^\"]+\";", svg, useBytes = TRUE))[[1]])
+  for (font in fonts) {
+    kind <- if (grepl("mono|courier", font, ignore.case = TRUE)) "monospace"
+      else if (grepl("sans", font, ignore.case = TRUE)) "sans-serif"
+      else if (grepl("serif|times|georgia|roman", font, ignore.case = TRUE)) "serif"
+      else "sans-serif"
+    svg <- gsub(font, sub(";$", paste0(", ", kind, ";"), font), svg, fixed = TRUE, useBytes = TRUE)
+  }
+  writeBin(charToRaw(svg), file)
 }
 
 # Marks messages, warnings and errors in the output of an R block.
@@ -235,13 +276,16 @@ new_results <- function(path) {
       say(sub("^(Error[^\n]*:)\n! ", "\\1 ", x))
       chunks[[length(chunks)]]$failed <<- TRUE
     },
-    plot = function(path) {
-      pixels <- sub("\\.svg$", ".png", path)
-      if (grepl("\\.svg$", path) && isTRUE(file.size(path) > MAX_SVG) && file.exists(pixels)) {
-        path <- pixels
+    plot = function(file) {
+      pixels <- sub("\\.svg$", ".png", file)
+      if (grepl("\\.svg$", file) && isTRUE(file.size(file) > MAX_SVG) && file.exists(pixels)) {
+        file <- pixels
       }
-      if (file.exists(path) && !is.null(image_type(path))) change("plots", normalizePath(path))
-      else skip(sprintf("A plot of a kind Substance can't show was left out (%s).", basename(path)))
+      if (file.exists(file) && !is.null(image_type(file))) {
+        # Only what this run drew, never a file of the author's.
+        if (startsWith(file, path) && grepl("\\.svg$", file)) mark_plot(file)
+        change("plots", normalizePath(file))
+      } else skip(sprintf("A plot of a kind Substance can't show was left out (%s).", basename(file)))
     },
     value = function(code, value) {
       values[[length(values) + 1]] <<- list(code = trimws(code), value = value)

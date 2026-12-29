@@ -93,3 +93,49 @@ test_that("widgets become files, in their place among the plots", {
   again <- run(c("```{r}", "DT::datatable(data.frame(i = 1))", "```", "```{r}", "DT::datatable(data.frame(i = 1))", "```"))
   expect_equal(read_text(again$chunks[[1]]$plots), read_text(again$chunks[[2]]$plots))
 })
+
+test_that("plots are in Substance's design, and say so", {
+  skip_on_cran()
+  skip_if_not_installed("ggplot2", "4.0.0")
+  got <- run(c(
+    "```{r}", "plot(1)", "```",
+    "```{r}", "library(ggplot2)", "ggplot(mtcars, aes(wt, mpg, colour = factor(cyl))) + geom_point()", "```",
+    "```{r}", "ggplot(mtcars, aes(wt, mpg)) + geom_point(colour = '#123456') +",
+    "  theme(plot.background = element_rect(fill = '#654321'))", "```",
+    "```{r, dev.args=list(bg='#ABCDEF')}", "plot(1)", "```"
+  ))
+  svg <- lapply(got$chunks, function(chunk) paste(readLines(chunk$plots, encoding = "UTF-8"), collapse = "\n"))
+  for (one in svg) {
+    expect_match(one, "^(<[?]xml[^>]*>\\s*)?<svg[^>]*><metadata id=\"substance-plot\">")
+    expect_match(one, "font-family: \"[^\"]+\", (sans-)?serif;")
+  }
+  drawn <- lapply(svg, function(one) sub("<metadata.*</metadata>", "", one))
+  expect_match(drawn[[1]], "#F8F5F1")
+  for (colour in c("#F8F5F1", "#00846C", "#D97A1F", "#3366CC")) expect_match(drawn[[2]], colour)
+  # What the code chooses stays.
+  expect_match(drawn[[3]], "#123456")
+  expect_match(drawn[[3]], "#654321")
+  expect_match(drawn[[4]], "#ABCDEF")
+})
+
+test_that("a plot that is shown smaller has larger text", {
+  skip_on_cran()
+  skip_if_not_installed("ggplot2", "4.0.0")
+  plot <- "ggplot2::ggplot(mtcars, ggplot2::aes(wt, mpg)) + ggplot2::geom_point()"
+  got <- run(c("```{r}", plot, "```", "```{r, fig.width=14}", plot, "```", "```{r}", plot, "```"))
+  size <- vapply(got$chunks, function(chunk) {
+    text <- paste(readLines(chunk$plots), collapse = " ")
+    max(as.numeric(regmatches(text, gregexpr("(?<=font-size: )[0-9.]+", text, perl = TRUE))[[1]]))
+  }, 0)
+  expect_equal(size[[2]], 2 * size[[1]], tolerance = 0.01)
+  expect_equal(size[[3]], size[[1]])
+})
+
+test_that("a plotly chart is in Substance's colours", {
+  skip_on_cran()
+  skip_if_not_installed("plotly")
+  got <- run(c("```{r}", "plotly::plot_ly(iris, x = ~Sepal.Length, y = ~Sepal.Width, color = ~Species, type = 'scatter', mode = 'markers')", "```"))
+  chart <- paste(readLines(got$chunks[[1]]$plots, encoding = "UTF-8"), collapse = "")
+  expect_match(chart, "rgba(0,132,108,1)", fixed = TRUE)
+  expect_no_match(chart, "102,194,165")
+})

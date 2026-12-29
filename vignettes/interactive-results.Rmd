@@ -35,7 +35,7 @@ ggplot(mtcars, aes(wt, mpg, colour = factor(cyl))) +
 
 ## A plotly chart
 
-Drag over a part of the chart to zoom in, and double-click to go back. A click on a name in the legend hides that species.
+Point at a dot, or tap it, to see its values. Choose a name in the legend to hide that species. With a mouse you can also drag over a part of the chart to zoom in, and double-click to go back.
 
 ```{r}
 library(plotly, warn.conflicts = FALSE)
