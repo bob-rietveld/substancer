@@ -1,4 +1,4 @@
-# substancer
+# substancer <img src="man/figures/logo.svg" align="right" height="139" alt="The substancer logo: a dark drop in orange and yellow rings" />
 
 Send a Quarto or R Markdown file to [Substance](https://substance.page) from RStudio, Positron or any R session.
 
