@@ -11,6 +11,13 @@ R runs on your own computer. Your data files stay there, unless you let readers 
 pak::pak("bob-rietveld/substancer")
 ```
 
+## Sign In
+
+```r
+# sing in
+sign_in()
+```
+
 ## Use
 
 ```r

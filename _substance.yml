@@ -1,0 +1,3 @@
+# How this package goes to Substance (substancer::send_package()), and the documents of its files.
+package:
+  how: converted
