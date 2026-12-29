@@ -6,7 +6,7 @@
 \alias{substancer-package}
 \title{substancer: Send 'Quarto' and 'R Markdown' Files to 'Substance'}
 \description{
-Turns a 'Quarto' or 'R Markdown' file into a document or a published article on 'Substance' (\url{https://substance.page}), a service for writing with text, data and R code. The code runs on your own computer, and the text, the code and its tables, plots and values are sent. Settings in the file's parameters can become sliders and choices that readers move without having R. Sending a file again updates the same article. Includes menu items for 'RStudio' and 'Positron'.
+Turns a 'Quarto' or 'R Markdown' file into a document or a published article on 'Substance' (\url{https://substance.page}), a service for writing with text, data and R code. The code runs on your own computer, and the text, the code and its tables, plots and values are sent. Settings in the file's parameters can become sliders and choices that readers move without having R. Sending a file again updates the same article. The website of an R package can go there too, made from its help pages, examples, vignettes and news, or as 'pkgdown' built it. Includes menu items for 'RStudio' and 'Positron'.
 }
 \seealso{
 Useful links:

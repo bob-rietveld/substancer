@@ -86,11 +86,33 @@ Readers can now change the code of the article and run it in their own browser. 
 - `send()` says which packages R in a browser doesn't have.
 - To take the files back, publish without `data`, or remove a file in the document's Data tab. Copies that readers downloaded stay with them.
 
+## The website of an R package
+
+```r
+substancer::send_package()        # in the folder of the package
+```
+
+This makes a website of the package on your publication: a page for each help page with the results of its examples, the vignettes, the README and the news. It has the theme of your publication, the logo in `man/figures`, a search, and examples that readers can change and run in their own browser. The groups in `_pkgdown.yml` count here too.
+
+Do you have a pkgdown website that you want to keep? `send_package(how = "hosted")` builds it and puts it there, with its own layout. You can go from one to the other later, at the same address.
+
+A version such as 1.2.0 is a release. One such as 1.2.0.9000 is in development, and is under `/dev` once there is a release.
+
+To update it from GitHub after each push to the main branch and each release:
+
+```r
+substancer::use_package_action()
+```
+
+It writes `.github/workflows/substance.yaml`, and tells you where to make a key and where to put it.
+
 ## What is sent
 
 - The file, the files it includes, its bibliography and the images it shows.
 - What the R code prints and plots, and the values of `` `r x` `` in the text. A table your code prints is part of that, so print only what readers may see.
 - For a file in a repository on GitHub: the names of the repository and the file, to find the document that was imported from it.
+
+- For a package: what is in its help pages, vignettes, README and news, its name, version, license and authors (not their addresses), its logo, and for a package without compiled code the installed package, so that readers can run its examples.
 
 Data files that the code reads are sent only with `data`. If you change R code in Substance and run it there, add the data to the document there first.
 

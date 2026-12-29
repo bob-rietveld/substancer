@@ -1,6 +1,6 @@
 Package: substancer
 Title: Send 'Quarto' and 'R Markdown' Files to 'Substance'
-Version: 0.1.0
+Version: 0.1.0.9000
 Authors@R:
     person("Bob", "Rietveld", role = c("aut", "cre", "cph"),
            email = "support@mail.substance.page")
@@ -9,7 +9,9 @@ Description: Turns a 'Quarto' or 'R Markdown' file into a document or a publishe
     text, data and R code. The code runs on your own computer, and the text, the
     code and its tables, plots and values are sent. Settings in the file's
     parameters can become sliders and choices that readers move without having R.
-    Sending a file again updates the same article. Includes menu items for
+    Sending a file again updates the same article. The website of an R package can
+    go there too, made from its help pages, examples, vignettes and news, or as
+    'pkgdown' built it. Includes menu items for
     'RStudio' and 'Positron'.
 License: MIT + file LICENSE
 URL: https://github.com/bob-rietveld/substancer, https://substance.page/r
@@ -30,8 +32,10 @@ Imports:
     yaml
 Suggests:
     ggplot2,
+    pkgdown,
     testthat (>= 3.0.0),
-    withr
+    withr,
+    zip
 Config/testthat/edition: 3
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.2
