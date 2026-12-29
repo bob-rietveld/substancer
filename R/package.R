@@ -280,6 +280,7 @@ send_converted <- function(about, examples, articles, readers) {
     logo = if (!is.null(logo)) files[[1]],
     binary = if (!is.null(binary)) files[[length(files)]],
     needs = as.list(package_needs(lib, about$name)),
+    by = sent_by(), groups = groups_of(about$config),
     reference = lapply(unname(reference), `[`, c("title", "text", "pages")),
     articles = unname(outline)
   ), token)
@@ -295,12 +296,29 @@ send_converted <- function(about, examples, articles, readers) {
 }
 
 install_package <- function(dir, lib) {
+  # Substance's own computer has the version from CRAN already.
+  if (Sys.getenv("SUBSTANCER_UPDATE_FROM") == "cran") {
+    about <- read.dcf(file.path(dir, "DESCRIPTION"), c("Package", "Version"))[1, ]
+    have <- system.file(package = about[["Package"]])
+    if (nzchar(have) && read.dcf(file.path(have, "DESCRIPTION"), "Version")[[1]] == about[["Version"]] &&
+        file.copy(have, lib, recursive = TRUE)) return(invisible())
+  }
   done <- callr::rcmd("INSTALL", c("--no-multiarch", "--no-test-load", paste0("--library=", lib), dir),
                       libpath = .libPaths(), fail_on_status = FALSE)
   if (done$status != 0) {
     said <- utils::tail(strsplit(done$stderr, "\n")[[1]], 5)
     cli::cli_abort(c("The package can't be installed, so nothing was sent.", stats::setNames(gsub("([{}])", "\\1\\1", said), rep(" ", length(said)))), call = NULL)
   }
+}
+
+# Who sends it, or NULL for a person: when GitHub does, Substance needn't look at CRAN.
+sent_by <- function() if (identical(Sys.getenv("GITHUB_ACTIONS"), "true")) "github"
+
+# The groups of _pkgdown.yml, as YAML. The version on CRAN comes without that file,
+# and Substance needs them when it updates the website from there.
+groups_of <- function(config) {
+  groups <- config[intersect(c("reference", "articles"), names(config))]
+  if (length(groups)) yaml::as.yaml(groups)
 }
 
 # The installed package in one file, for R in the browser of readers.

@@ -106,6 +106,8 @@ substancer::use_package_action()
 
 It writes `.github/workflows/substance.yaml`, and tells you where to make a key and where to put it.
 
+Not on GitHub? For a converted website, Substance looks at CRAN every day, and updates the website when a new version of your package is there. You can turn that off in Substance, under Settings, Publishing, R packages.
+
 ## What is sent
 
 - The file, the files it includes, its bibliography and the images it shows.

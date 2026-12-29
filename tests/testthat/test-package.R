@@ -60,6 +60,18 @@ test_that("the groups come from _pkgdown.yml, and nothing gets lost", {
   expect_equal(unlist(groups[[1]]$pages), "reference/count_it")
 })
 
+test_that("the groups go along, for updates from CRAN", {
+  config <- pkgdown_config(small_package(config = c(
+    "url: https://example.com", "reference:", "- title: Counting", "  desc: \"It's: all\"", "  contents: [starts_with(\"count\"), old_one]"
+  )))
+  again <- yaml::yaml.load(groups_of(config))
+  expect_equal(names(again), "reference")
+  expect_equal(again$reference, config$reference)
+  expect_null(groups_of(pkgdown_config(small_package())))
+  withr::local_envvar(GITHUB_ACTIONS = "true")
+  expect_equal(sent_by(), "github")
+})
+
 test_that("README and NEWS get links and lose the title and logo", {
   about <- about_package(small_package())
   find <- find_topic(read_help(about$dir), about$name)
