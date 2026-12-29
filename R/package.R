@@ -241,7 +241,8 @@ send_converted <- function(about, examples, articles, readers) {
   cli::cli_progress_step("Reading the help pages")
   help <- read_help(about$dir, lib)
   reference <- reference_groups(help, about$config$reference)
-  topics <- unlist(lapply(reference, function(group) unlist(group$pages)))
+  # A page can be in more than one group.
+  topics <- unique(unlist(lapply(reference, function(group) unlist(group$pages))))
   find <- find_topic(help, about$name, if (articles) sub("\\.[^.]+$", "", article_files(about$dir)))
   notes <- character()
 
