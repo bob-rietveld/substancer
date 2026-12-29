@@ -105,6 +105,8 @@ Do you have a pkgdown website that you want to keep? `send_package(how = "hosted
 
 A version such as 1.2.0 is a release. One such as 1.2.0.9000 is in development, and is under `/dev` once there is a release.
 
+Vignettes become articles. [This one](https://bob-rietveld.substance.page/substancer/articles/interactive-results) has charts, tables and a map that readers can use, and code they can run.
+
 To update it from GitHub after each push to the main branch and each release:
 
 ```r
