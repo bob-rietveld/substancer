@@ -1,0 +1,91 @@
+---
+title: "Interactive results"
+description: "Charts, tables and a map that readers can use, and code that they can change and run."
+---
+
+Interactive results of R code stay interactive on Substance. This page has one of each kind that people use most. It comes from [an R Markdown file](https://github.com/bob-rietveld/substancer/blob/HEAD/vignettes/interactive-results.Rmd) in the package, and `send_package()` put it here. `send()` does the same with a file of your own.
+
+You can also change the code and choose **Run**. R then runs in your browser, on your own computer. The first run takes some seconds, because R and the packages load first.
+
+## A plot to change
+
+Change `bins` to 30, or `"steelblue"` to another colour, and run it.
+
+```{r}
+bins <- 12
+
+hist(faithful$waiting,
+  breaks = bins, col = "steelblue", border = "white",
+  main = "Waiting for Old Faithful", xlab = "Minutes until the next eruption"
+)
+```
+
+## A ggplot to point at
+
+With `#| interactive: true` as the first line of a chunk, a ggplot shows its values when you point at it.
+
+```{r}
+#| interactive: true
+library(ggplot2)
+
+ggplot(mtcars, aes(wt, mpg, colour = factor(cyl))) +
+  geom_point(size = 3) +
+  labs(x = "Weight (1,000 lb)", y = "Miles per gallon", colour = "Cylinders")
+```
+
+## A plotly chart
+
+Drag over a part of the chart to zoom in, and double-click to go back. A click on a name in the legend hides that species.
+
+```{r}
+library(plotly, warn.conflicts = FALSE)
+
+plot_ly(iris,
+  x = ~Petal.Length, y = ~Petal.Width, color = ~Species,
+  type = "scatter", mode = "markers"
+) |>
+  layout(xaxis = list(title = "Petal length (cm)"), yaxis = list(title = "Petal width (cm)"))
+```
+
+## Tables to sort and search
+
+Type in the search field, or choose the head of a column to sort by it.
+
+```{r}
+library(DT)
+
+datatable(mtcars[, c("mpg", "cyl", "hp", "wt")], options = list(pageLength = 5))
+```
+
+The same with reactable, in groups that open:
+
+```{r}
+library(reactable)
+
+reactable(iris,
+  groupBy = "Species",
+  columns = list(
+    Sepal.Length = colDef(name = "Sepal length", aggregate = "mean", format = colFormat(digits = 1)),
+    Sepal.Width = colDef(name = "Sepal width", aggregate = "mean", format = colFormat(digits = 1)),
+    Petal.Length = colDef(name = "Petal length", aggregate = "mean", format = colFormat(digits = 1)),
+    Petal.Width = colDef(name = "Petal width", aggregate = "mean", format = colFormat(digits = 1))
+  )
+)
+```
+
+## A map
+
+The circles are earthquakes near Fiji, larger for a higher magnitude. Drag and zoom the map, and choose a circle to see its magnitude.
+
+```{r}
+library(leaflet)
+
+strong <- quakes[quakes$mag >= 5, ]
+
+leaflet(strong) |>
+  addTiles() |>
+  addCircleMarkers(~long, ~lat,
+    radius = ~ (mag - 4) * 5, stroke = FALSE, fillOpacity = 0.5, color = "#c2654f",
+    popup = ~ paste("Magnitude", mag)
+  )
+```
