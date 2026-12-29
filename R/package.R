@@ -664,6 +664,11 @@ news_page <- function(about, find) {
   file <- file.path(about$dir, "NEWS.md")
   if (!file.exists(file)) return(NULL)
   text <- gsub("(?s)<!--.*?-->", "", normal_lines(read_text(file)), perl = TRUE)
+  whole <- text
+  text <- newest_news(whole, 150000)
+  rest <- if (!identical(text, whole)) {
+    sprintf("[Older versions](https://cran.r-project.org/package=%s/news) are on CRAN.", about$name)
+  }
   # "# forcats 1.0.0" is under "Changelog", and the package is known.
   text <- gsub(sprintf("(?m)^#+\\s+%s\\s+(?=v?[0-9(])", about$name), "# ", text, perl = TRUE)
   if (!is.null(about$source) && grepl("github.com", about$source, fixed = TRUE)) {
@@ -672,7 +677,17 @@ news_page <- function(about, find) {
       gsub("(?<![\\w/\\[.])@([A-Za-z0-9][A-Za-z0-9-]*)", "[@\\1](https://github.com/\\1)", line, perl = TRUE)
     })
   }
-  new_page("news", "news", "Changelog", text = link_code(text, find))
+  text <- link_code(text, find)
+  if (!is.null(rest)) text <- paste0(text, "\n\n", rest)
+  new_page("news", "news", "Changelog", text = text)
+}
+
+# The newest versions that fit on a page: Substance refuses a longer one.
+newest_news <- function(text, most) {
+  if (nchar(text) <= most) return(text)
+  heads <- gregexpr("(?m)^#{1,2}\\s", text, perl = TRUE)[[1]]
+  heads <- heads[heads > 1 & heads <= most]
+  trimws(substr(text, 1, if (length(heads)) max(heads) - 1 else most), "right")
 }
 
 # --- Code in text ----------------------------------------------------------------------------

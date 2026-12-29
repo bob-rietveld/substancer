@@ -81,9 +81,19 @@ test_that("README and NEWS get links and lose the title and logo", {
   expect_match(news_page(about, find)$text, "https://github.com/someone/small/issues/12", fixed = TRUE)
 })
 
+test_that("a long changelog keeps its newest versions", {
+  text <- "# 1.1\n\n* New.\n\n# 1.0\n\n* Old.\n\n# 0.9\n\n* First."
+  expect_equal(newest_news(text, 1000), text)
+  expect_equal(newest_news(text, 32), "# 1.1\n\n* New.\n\n# 1.0\n\n* Old.")
+  expect_equal(newest_news("no headings at all", 5), "no he")
+})
+
 test_that("a package is sent in parts, and goes online last", {
   skip_on_cran()
-  dir <- small_package()
+  # A page in two groups is sent once.
+  dir <- small_package(config = c(
+    "reference:", "- title: Counting", "  contents: count_it", "- title: All", "  contents: matches(\".*\")"
+  ))
   asked <- list()
   local_mocked_bindings(
     require_token = function() "token",
