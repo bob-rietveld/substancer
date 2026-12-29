@@ -135,4 +135,4 @@ On RStudio Server and Posit Workbench, `sign_in()` gives you a code to confirm i
 
 ## Development
 
-`inst/tables.R` and `inst/analyse.R` come from the Substance repository; `data-raw/tables.mjs` makes them. To try the package against a local Substance, set `SUBSTANCE_URL` to the address of its HTTP actions, such as `http://127.0.0.1:3211`.
+`inst/tables.R`, `inst/style.R` and `inst/analyse.R` come from the Substance repository; `data-raw/tables.mjs` makes them. To try the package against a local Substance, set `SUBSTANCE_URL` to the address of its HTTP actions, such as `http://127.0.0.1:3211`.
