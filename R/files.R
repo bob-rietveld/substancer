@@ -71,6 +71,10 @@ IMAGE_TYPES <- c(
   gif = "image/gif", webp = "image/webp", svg = "image/svg+xml"
 )
 
+# A chart or widget that new_results() wrote.
+WIDGET_FILE <- ".widget.json"
+WIDGET_TYPE <- "application/vnd.substance.widget+json"
+
 image_type <- function(path) {
   type <- IMAGE_TYPES[tolower(tools::file_ext(path))]
   if (is.na(type)) NULL else type[[1]]

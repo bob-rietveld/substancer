@@ -34,7 +34,8 @@
 #' shown and don't run.
 #'
 #' Vignettes in Quarto and R Markdown become articles; those in Sweave are left out.
-#' Interactive widgets aren't supported yet in a converted site.
+#' Interactive tables, maps and charts work for readers: DT, reactable, leaflet, plotly
+#' and other htmlwidgets of up to 6 MB each.
 #'
 #' @param path The folder of the package.
 #' @param how `"converted"` or `"hosted"`. Without it, what the package had before, or

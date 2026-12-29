@@ -31,6 +31,7 @@ Imports:
     svglite,
     yaml
 Suggests:
+    DT,
     ggplot2,
     pkgdown,
     testthat (>= 3.0.0),

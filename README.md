@@ -125,7 +125,7 @@ Not on GitHub? For a converted website, Substance looks at CRAN every day, and u
 
 Data files that the code reads are sent only with `data`. If you change R code in Substance and run it there, add the data to the document there first.
 
-Interactive widgets (htmlwidgets) and plots over 10 MB are not supported yet. Code in other languages is shown, not run.
+Interactive tables, maps and charts come along and work for readers: DT, reactable, leaflet, plotly and other htmlwidgets of up to 6 MB. Plots over 10 MB don't. Code in other languages is shown, not run.
 
 ## Without a browser
 
