@@ -1,7 +1,7 @@
 # substancer (development version)
 
 * `send_package()` makes the website of an R package on your publication: a page for each help page with the results of its examples, the vignettes, the README and the news. It takes the theme of your publication and the logo of the package. With `how = "hosted"`, the website that pkgdown builds goes there instead.
-* `use_package_action()` adds a workflow for GitHub Actions that updates that website after each push and each release. Without GitHub, Substance updates a converted website when CRAN has a new version.
+* `use_package_action()` adds a workflow for GitHub Actions that updates that website after each push and each release. A run that hangs stops after an hour, and a newer push replaces it. Without GitHub, Substance updates a converted website when CRAN has a new version.
 
 # substancer 0.1.0
 

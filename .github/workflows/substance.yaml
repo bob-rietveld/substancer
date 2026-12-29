@@ -9,12 +9,16 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-# One at a time for a branch or a release, so the last one sent is the newest.
+# A newer push stops the older run, so the last one sent is the newest. The
+# website stays as it was until a run has sent everything.
 concurrency:
   group: package-website-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   website:
     runs-on: ubuntu-latest
+    # GitHub's own limit is six hours. Raise it if the vignettes take longer.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: r-lib/actions/setup-r@v2
