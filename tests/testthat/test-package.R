@@ -144,7 +144,11 @@ test_that("a finished website is sent as one file", {
 test_that("the workflow is valid, and another one isn't replaced", {
   dir <- small_package()
   file <- suppressMessages(use_package_action(dir, "hosted"))
-  steps <- yaml::read_yaml(file)$jobs$website$steps
+  workflow <- yaml::read_yaml(file)
+  # So one run that hangs doesn't hold up the pushes after it.
+  expect_true(workflow$concurrency$`cancel-in-progress`)
+  expect_equal(workflow$jobs$website$`timeout-minutes`, 60)
+  steps <- workflow$jobs$website$steps
   last <- steps[[length(steps)]]
   expect_equal(last$run, "substancer::send_package(how = \"hosted\")")
   expect_equal(last$env$SUBSTANCE_API_KEY, "${{ secrets.SUBSTANCE_API_KEY }}")
